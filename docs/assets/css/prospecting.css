@@ -260,6 +260,14 @@
 .pr-drawer--wide .pr-drawer__panel { width: min(960px, 100vw); }
 .pr-bdrteams td { white-space: nowrap; }
 .pr-bdrteams select { min-width: 190px; }
+.pr-teams__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.pr-teams__head h3 { margin: 0; font-size: 15px; }
+.pr-teams__item { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--pr-rule); }
+.pr-teams__item > div { flex: 1; min-width: 0; }
+.pr-teams__item + .pr-teams__head, .pr-note + .pr-teams__head { margin-top: 28px; }
+.pr-teamform { display: grid; gap: 10px; padding: 16px; margin-bottom: 14px; border: 1px solid var(--pr-rule); border-radius: 12px; background: var(--pr-card-soft); }
+.pr-teamform__acts { display: flex; gap: 8px; }
+.pr-teamform__err { margin: 0; font-size: 13px; color: #b0129a; }
 .pr-drawer__head { position: relative; padding: 22px 56px 16px 24px; border-bottom: 1px solid var(--pr-rule); }
 .pr-drawer__eyebrow {
   font-size: 11px;

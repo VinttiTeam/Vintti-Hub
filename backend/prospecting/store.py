@@ -487,6 +487,9 @@ def ensure_schema(cur) -> None:
     # Inicio y fin de cada BDR (Paneles, 2026-11-13): sembrada con la tabla de la owner.
     from prospecting import panels
     panels.ensure_tenure(cur)
+    # Equipos de BDRs creados desde Configuración (teams.py, 2026-12-28).
+    from prospecting import teams
+    teams.ensure(cur)
     # Vistas guardadas de la tabla, por persona (views.py).
     from prospecting import views
     views.ensure_schema(cur)
@@ -573,20 +576,23 @@ def team_leads_named(cur) -> list[dict]:
 
 
 def bdr_teams(cur, bdrs: list[dict] | None = None) -> list[dict]:
-    """Equipos (TEAM_LEADS) con sus BDRs ACTIVOS según el líder en el Hub (`users.lider`).
-    Para los chips «VinttiKids / NextGen» de «Rotar registro al propietario»."""
-    from prospecting import panels
+    """Todos los equipos (los fijos por `users.lider` + los creados, `custom`) con sus BDRs
+    ACTIVOS. Para los chips de «Rotar registro al propietario» y los paneles por equipo."""
+    from prospecting import panels, teams
     if bdrs is None:
         bdrs = list_bdrs(cur)
     active = {b["email"] for b in bdrs}
-    team_of = panels.team_map(cur)
-    return [dict(t, members=sorted(e for e in active if team_of.get(e) == t["key"]))
-            for t in team_leads_named(cur)]
+    custom = teams.custom_teams(cur)
+    keys_of = panels.teams_of(cur, custom=custom)
+    return [dict(t, members=sorted(e for e in active if t["key"] in keys_of.get(e, ())))
+            for t in [dict(t, custom=False) for t in team_leads_named(cur)] + custom]
 
 
 def bdr_team_list(cur) -> dict:
     """Settings → «Equipos de BDRs»: cada BDR activo con su líder en el Hub y su equipo.
-    `team` None = no sale en los paneles por equipo (líder vacío o que no es Ana/Justo)."""
+    `team` None = no sale en los paneles por equipo (líder vacío o que no es Ana/Justo).
+    `custom_teams` = los creados desde la página, con todos sus miembros (`former` = ya no es BDR)."""
+    from prospecting import teams
     from prospecting.constants import TEAM_LEADS
     key_of = {t["email"]: t["key"] for t in TEAM_LEADS}
     cur.execute(
@@ -604,7 +610,9 @@ def bdr_team_list(cur) -> dict:
         (BDR_ROLE_PATTERN,),
     )
     rows = [dict(r, team=key_of.get(r["lead_email"])) for r in cur.fetchall()]
-    return {"bdrs": rows, "teams": team_leads_named(cur)}
+    active = {r["email"] for r in rows}
+    custom = [dict(t, former=[e for e in t["members"] if e not in active]) for t in teams.custom_teams(cur)]
+    return {"bdrs": rows, "teams": team_leads_named(cur), "custom_teams": custom}
 
 
 def set_bdr_team(cur, email: str, team: str) -> dict:

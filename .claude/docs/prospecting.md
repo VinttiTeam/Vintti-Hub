@@ -592,8 +592,14 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   Quality por equipo, Outbound Review, el export y el Slack de Weekly Sales Scores. Un BDR que no
   aparece se arregla en **Configuración → «Equipos de BDRs»** (`GET/PATCH /prospecting/bdr-teams`,
   `_can_configure`): escribe `users.lider` (también mueve Dream Team, PTO y offboarding); no hay
-  «quitar equipo» (lider NULL rompe aprobaciones de PTO). Un equipo nuevo = una entrada en
-  `TEAM_LEADS` + sus paneles en `PANELS` (back y front).
+  «quitar equipo» (lider NULL rompe aprobaciones de PTO).
+  **Equipos creados desde la página (2026-12-28)**: `prospecting/teams.py`, tablas autocreadas
+  `prospect_bdr_teams` + `prospect_bdr_team_members`. Son grupos EXTRA (decisión de la owner): la
+  persona sigue en VinttiKids / NextGen y no cambia `users.lider`. Sólo BDRs activos; quien deja de
+  serlo queda para la historia. Clave `t<id>`, fija aunque se renombre. `panels.teams_of()` = email →
+  lista de equipos; `team_map()` = sólo los fijos. Cada uno suma 4 paneles (`resolve_panel()` en el
+  back, `syncTeamPanels()` en el front), una fila en Outbound Review (el total cuenta una vez a cada
+  persona / registro) y su número en el Slack semanal. No se elimina si lo usa un workflow.
   **Roster (2026-12-17)**: SQLs / Intro calls / Lead Quality x BDR (general y por equipo) mandan
   `roster` = BDRs activos (`panels.roster()`: `store.list_bdrs`, del equipo si hay `team`, sin los
   excluidos del panel); el front (`CountByBdr`) los muestra con 0 al final del mapa de calor y en
@@ -634,7 +640,7 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   columnas «Métrica» y «Equipo». Usa el Desde/Hasta del panel visible (`inst.range()`; si no
   tiene, va de 1-ene a hoy), y Not ICP sale completo. Los endpoints de equipo no se repiten como
   filas: sólo arman el mapa `scheduled_by` → equipo, porque el backend filtra el equipo sólo por
-  Scheduled By (`TEAMS`). Si eso cambia, «Equipo» deja de cuadrar. Not ICP toma el equipo por
+  Scheduled By (`teams_of`; varios equipos = «A + B»). Si eso cambia, «Equipo» deja de cuadrar. Not ICP toma el equipo por
   `owner` con el mismo mapa. Sólo frontend, sin endpoint nuevo.
   **«Faltan datos» (2026-12-03)**: lo que no cuenta en un panel por un campo vacío.
   `panels.metric_gaps()` / `contact_gaps()` / `deal_gaps()`. **Las reglas replican los WHERE de

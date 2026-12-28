@@ -1108,7 +1108,7 @@ def rotation_owners(cur, owners) -> list:
     """Emails entre los que reparte «Rotar registro al propietario», en orden.
 
     `owners` mezcla emails sueltos y tokens `team:<key>` (2026-12-17): el token se resuelve
-    AL CORRER con los BDRs activos cuyo líder es el de ese equipo (panels.team_members ∩
+    AL CORRER con los BDRs activos de ese equipo, fijo o creado (panels.team_members ∩
     store.list_bdrs), así un BDR nuevo del equipo entra solo. Sin duplicados."""
     from prospecting import panels
     out, seen, active = [], set(), None

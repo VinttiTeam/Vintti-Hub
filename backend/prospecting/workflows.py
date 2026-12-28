@@ -84,13 +84,15 @@ def list_workflows(cur) -> list[dict]:
 
 def _ctx(cur, self_id=None, obj: str = "company") -> Ctx:
     from prospecting.store import list_former_owners, list_users
+    from prospecting.teams import all_teams
 
     cur.execute("SELECT id FROM prospect_workflows")
     ids = {r["id"] for r in cur.fetchall()}
     owners = [b["email"] for b in list_bdrs(cur)]
     return Ctx(owners=owners, workflow_ids=ids, self_id=self_id, obj=obj,
                users=[u["email"] for u in list_users(cur)], deal_options=deal_condition_options(cur),
-               filter_owners=owners + [o["email"] for o in list_former_owners(cur)])
+               filter_owners=owners + [o["email"] for o in list_former_owners(cur)],
+               teams=[t["key"] for t in all_teams(cur)])
 
 
 def deal_condition_options(cur) -> dict:

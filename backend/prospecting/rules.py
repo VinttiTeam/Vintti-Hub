@@ -251,7 +251,7 @@ class Ctx:
     """Lo que la validación necesita saber de afuera."""
 
     def __init__(self, owners=None, workflow_ids=None, self_id=None, obj="company", users=None,
-                 deal_options=None, filter_owners=None):
+                 deal_options=None, filter_owners=None, teams=None):
         self.owners = owners          # emails de BDRs (None = no chequear)
         # Para FILTRAR (condiciones y ramas) también valen los que ya no son BDR pero tienen
         # registros a su nombre (store.list_former_owners). Para asignar, sólo `owners`.
@@ -262,6 +262,8 @@ class Ctx:
         self.workflow_ids = workflow_ids or set()
         self.self_id = self_id
         self.obj = obj
+        # Claves de equipos para `team:<key>` (fijos + creados, prospecting/teams.py).
+        self.teams = teams if teams is not None else [t["key"] for t in TEAM_LEADS]
 
 
 def _allowed_values(field: dict, ctx: Ctx, obj: str | None = None, for_filter: bool = False):
@@ -520,7 +522,7 @@ def check_action(a: dict, where: str, ctx: Ctx) -> list[str]:
         if not isinstance(owners, list) or not owners:
             return [f"{where}: elegí entre qué BDRs repartir."]
         # `team:<key>` (2026-12-17) = todo un equipo, resuelto al correr (engine.rotation_owners).
-        teams = {TEAM_TOKEN_PREFIX + t["key"] for t in TEAM_LEADS}
+        teams = {TEAM_TOKEN_PREFIX + k for k in ctx.teams}
         if any(isinstance(o, str) and o.startswith(TEAM_TOKEN_PREFIX) and o not in teams for o in owners):
             return [f"{where}: hay un equipo que no existe."]
         if ctx.owners is not None and any(o not in ctx.owners for o in owners if o not in teams):

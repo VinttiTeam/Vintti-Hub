@@ -107,7 +107,8 @@ Valentina Cadirola (desde el 2026-12-22, ver `prospecting.md` → Paneles).
 
 - **Weekly Recap** = semana anterior lun-dom (empresa — @Scheduled By). **Monthly Recap** = del
   día 1 del mes del domingo anterior hasta ese domingo: Top Bookers (1º 🥇, 2º 🥈, 3º+ 🥉; empates
-  comparten medalla) y NextGen vs VinttiKids (`panels.TEAMS`). La W es la semana ISO
+  comparten medalla) y NextGen vs VinttiKids vs los equipos creados en
+  Configuración (`panels.teams_of`; una persona puede sumar en varios). La W es la semana ISO
   resumida (la anterior al envío, desde el 2026-12-28); la fecha es la del lunes de envío.
 - Cron `.github/workflows/weekly-sales-scores-slack.yml` → `POST /reminders/weekly_sales_scores/due`
   con `X-Audit-Token`. `?dry=1` devuelve el texto sin postear; `?force=1` postea una prueba

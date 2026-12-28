@@ -107,10 +107,10 @@
     return P.options().bdrs.map(function (b) { return { value: b.email, label: b.name || b.email }; });
   }
   /* «Rotar registro al propietario» por equipo (2026-12-17): `team:<key>` se resuelve al correr
-     con los BDRs activos cuyo líder (Dream Team) es el del equipo (engine.rotation_owners). */
+     con los BDRs activos del equipo, fijo o creado en Configuración (engine.rotation_owners). */
   function teamChoices() {
     return (P.options().bdr_teams || []).map(function (t) {
-      return { value: "team:" + t.key, label: t.team + " (" + t.lead + ") · " + (t.members || []).length + " BDRs", team: t };
+      return { value: "team:" + t.key, label: t.team + (t.lead ? " (" + t.lead + ")" : "") + " · " + (t.members || []).length + " BDRs", team: t };
     });
   }
   function rotateSummary(owners) {
@@ -2119,7 +2119,7 @@
       case "rotate_owner":
         return '<div class="pr-wf-full"><span class="pr-wf-lbl">Entre</span>' + chips(bdrChoices(), a.owners || [], 'data-achip="owners" data-node="' + id + '"') +
           (teamChoices().length ? '<span class="pr-wf-lbl">O por equipo</span>' + chips(teamChoices(), a.owners || [], 'data-achip="owners" data-node="' + id + '"') +
-            '<p class="pr-note">El equipo se arma al correr con los BDRs activos cuyo líder es Anita / Justo: un BDR nuevo del equipo entra solo. Se puede combinar con BDRs sueltos.</p>' : "") +
+            '<p class="pr-note">El equipo se arma al correr con sus BDRs activos: quien se suma al equipo entra solo. Los equipos se crean en Configuración → «Equipos de BDRs». Se puede combinar con BDRs sueltos.</p>' : "") +
           '<label class="pr-check"><input type="checkbox" data-a="only_if_empty" data-node="' + id + '"' + (a.only_if_empty ? " checked" : "") + dis() + "> Sólo si no tiene owner</label></div>";
       case "create_todo":
         return '<div class="pr-wf-full"><span class="pr-wf-lbl">Para</span><select class="pr-filter__input" data-a="assignee" data-node="' + id + '"' + dis() + ">" +

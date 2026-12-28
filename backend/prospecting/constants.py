@@ -66,7 +66,7 @@ BDR_ROLE_PATTERN = "%BDR%"
 # Equipos de BDRs (2026-12-17): quién es de cada uno sale del líder del Dream Team
 # (`users.lider` = el `email` de acá). Lo usan los paneles por equipo, Outbound Review, el Slack
 # de Weekly Sales Scores, Settings → «Equipos de BDRs» y el token `team:<key>` de «Rotar
-# registro al propietario». Un equipo nuevo = una entrada acá (+ su panel en panels.PANELS).
+# registro al propietario». Estos son los FIJOS; los demás se crean en Settings (teams.py).
 TEAM_LEADS = (
     {"key": "vinttikids", "lead": "Anita", "team": "VinttiKids", "email": "ana@vintti.com"},
     {"key": "nextgen", "lead": "Justo", "team": "NextGen", "email": "justo@vintti.com"},

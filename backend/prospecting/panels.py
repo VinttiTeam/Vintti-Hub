@@ -8,8 +8,10 @@ Para sumar un panel: una función `(cur, date_from, date_to) -> dict` en `PANELS
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 
+from prospecting import teams
 from prospecting.constants import BDR_ROLE_PATTERN, NOT_ICP_REASONS, TEAM_LEADS
 
 # --------------------------------------------------------------------------- #
@@ -506,8 +508,9 @@ def _names(cur, emails: list[str]) -> list[str]:
 # TEAM_LEADS vive en constants.py (lo valida rules.py para el token `team:<key>`).
 
 
-def team_bdrs(cur) -> list[dict]:
+def team_bdrs(cur, extra=()) -> list[dict]:
     """BDRs (activos o no) cuyo líder en el Hub es Ana o Justo, con su rango de actividad.
+    `extra` = emails que entran igual, sin mirar el líder (los de equipos creados).
 
     `start` / `end` (último día, inclusive): lo cargado en «Altas y bajas» (prospect_bdr_tenure)
     gana; si falta, el alta en el Hub (admin_user_access.created_at) y, si está desactivada,
@@ -523,28 +526,38 @@ def team_bdrs(cur) -> list[dict]:
                    THEN (COALESCE(aua.deactivated_at, aua.updated_at) AT TIME ZONE 'America/Argentina/Buenos_Aires')::date - 1
                    END) AS "end"
           FROM users u
-          JOIN users l ON l.user_id = u.lider
+          LEFT JOIN users l ON l.user_id = u.lider
           LEFT JOIN admin_user_access aua ON aua.user_id = u.user_id
           LEFT JOIN prospect_bdr_tenure t ON t.email = LOWER(TRIM(u.email_vintti))
          WHERE UPPER(COALESCE(u.role, '')) LIKE %s
            AND NULLIF(TRIM(u.email_vintti), '') IS NOT NULL
-           AND LOWER(TRIM(l.email_vintti)) = ANY(%s)
+           AND (LOWER(TRIM(l.email_vintti)) = ANY(%s) OR LOWER(TRIM(u.email_vintti)) = ANY(%s))
          ORDER BY 1
         """,
-        (BDR_ROLE_PATTERN, [t["email"] for t in TEAM_LEADS]),
+        (BDR_ROLE_PATTERN, [t["email"] for t in TEAM_LEADS], list(extra)),
     )
     return [dict(r) for r in cur.fetchall()]
 
 
 def team_map(cur, bdrs: list[dict] | None = None) -> dict:
-    """{email: clave de equipo}. Gana el líder actual en el Hub (`users.lider`, team_bdrs());
+    """{email: clave de equipo FIJO} (los creados: teams_of()). Gana el líder actual en el Hub (`users.lider`, team_bdrs());
     la lista fija TEAMS queda para quien no tiene a Ana/Justo de líder (ya no es BDR).
     Misma regla en todos los paneles por equipo, Outbound Review y el Slack semanal."""
     if bdrs is None:
         bdrs = team_bdrs(cur)
     key_of_lead = {t["email"]: t["key"] for t in TEAM_LEADS}
     out = {e: k for k, members in TEAMS.items() for e in members}
-    out.update({b["email"]: key_of_lead[b["lead_email"]] for b in bdrs})
+    out.update({b["email"]: key_of_lead[b["lead_email"]] for b in bdrs if b["lead_email"] in key_of_lead})
+    return out
+
+
+def teams_of(cur, bdrs: list[dict] | None = None, custom: list[dict] | None = None) -> dict:
+    """{email: [claves]}: el equipo fijo (team_map) + los creados en Configuración (teams.py).
+    Una persona puede estar en varios: los totales cuentan registros, no suman equipos."""
+    out = {e: [k] for e, k in team_map(cur, bdrs).items()}
+    for t in (teams.custom_teams(cur) if custom is None else custom):
+        for e in t["members"]:
+            out.setdefault(e, []).append(t["key"])
     return out
 
 
@@ -560,8 +573,8 @@ def roster(cur, team: str | None = None, excluded=()) -> list[dict]:
 
 
 def team_members(cur, team: str) -> list[str]:
-    """Emails del equipo `team` según team_map() (activos o no: la historia sigue contando)."""
-    return sorted(e for e, k in team_map(cur).items() if k == team)
+    """Emails del equipo `team`, fijo o creado (activos o no: la historia sigue contando)."""
+    return sorted(e for e, keys in teams_of(cur).items() if team in keys)
 
 
 # Lead Source de la EMPRESA del contacto → fila de «Prospecting & Workflows». Clave en
@@ -644,8 +657,8 @@ def outbound_review(cur, date_from: date | None = None, date_to: date | None = N
     Reusa `intro_calls()`, `sqls_by_bdr()` y `lead_quality()` tal cual (mismos filtros que sus
     paneles: si cambian ellos, cambia esto). `kind` = intro / sql / timing; `date` es la fecha
     de cada panel (Date of Meeting Scheduled / SQL Date / Meeting Date & Time). Les agrega:
-      - `team`: vinttikids / nextgen / None, por el líder de Scheduled By (`users.lider`;
-        si ya no es BDR, TEAMS).
+      - `teams`: claves de los equipos de Scheduled By (teams_of(): el fijo por `users.lider`
+        + los creados). `team` = sólo el fijo, para el front anterior al 2026-12-28.
       - `lead_source` / `source_bucket`: el de la empresa del contacto (SOURCE_BUCKETS).
     Lead Quality % = (SQLs + Timing) / intro calls de los 30 días que terminan el último día
     del período (el front arma la ventana). Sin corte de fechas."""
@@ -669,9 +682,11 @@ def outbound_review(cur, date_from: date | None = None, date_to: date | None = N
             (ids,),
         )
         extra = {r["contact_id"]: dict(r) for r in cur.fetchall()}
-    bdrs = team_bdrs(cur)
-    # Equipo de cada fila: el líder actual en el Hub; si ya no es BDR, la lista fija de TEAMS.
+    custom = teams.custom_teams(cur)
+    bdrs = team_bdrs(cur, extra=sorted({e for t in custom for e in t["members"]} - set(VINTTI_AI_PEOPLE)))
+    # Equipo fijo de cada fila: el líder actual en el Hub; si ya no es BDR, la lista fija de TEAMS.
     team_of = team_map(cur, bdrs)
+    keys_of = teams_of(cur, bdrs, custom)
     rows = []
     for kind, src in (("intro", intros), ("sql", sqls), ("timing", timings)):
         for r in src:
@@ -679,6 +694,7 @@ def outbound_review(cur, date_from: date | None = None, date_to: date | None = N
             r = dict(r)
             r["kind"] = kind
             r["team"] = team_of.get(r.get("scheduled_by"))
+            r["teams"] = keys_of.get(r.get("scheduled_by")) or []
             r["lead_source"] = x.get("lead_source")
             r["source_bucket"] = source_bucket(x.get("lead_source"))
             rows.append(r)
@@ -688,8 +704,9 @@ def outbound_review(cur, date_from: date | None = None, date_to: date | None = N
         "teams": [dict(t, bdrs=[{"email": b["email"], "name": b["name"],
                                  "start": b["start"].isoformat() if b["start"] else None,
                                  "end": b["end"].isoformat() if b["end"] else None}
-                                for b in bdrs if b["lead_email"] == t["email"]])
-                  for t in TEAM_LEADS],
+                                for b in bdrs
+                                if (b["email"] in t["members"] if t["custom"] else b["lead_email"] == t["email"])])
+                  for t in [dict(t, custom=False) for t in TEAM_LEADS] + custom],
         "definition": {
             "excluded_schedulers": list(EXCLUDED_SCHEDULERS),
             "internal_domains": list(INTERNAL_DOMAINS),
@@ -715,6 +732,19 @@ PANELS = {
     "lead_quality_nextgen": lambda cur, f, t: lead_quality(cur, f, t, team="nextgen"),
     "not_icp_reason": not_icp_reason,
 }
+_TEAM_PANELS = {"sqls_by_bdr": sqls_by_bdr, "intro_calls": intro_calls, "lead_quality": lead_quality}
+
+
+def resolve_panel(cur, key: str):
+    """Función del panel `key`, o None. Además de PANELS, los de un equipo creado en
+    Configuración: `sqls_by_bdr_t12`, `intro_calls_t12`, `lead_quality_t12`."""
+    if key in PANELS:
+        return PANELS[key]
+    m = re.fullmatch(r"(sqls_by_bdr|intro_calls|lead_quality)_(t[0-9]+)", key or "")
+    if not m or all(t["key"] != m.group(2) for t in teams.custom_teams(cur)):
+        return None
+    fn, team = _TEAM_PANELS[m.group(1)], m.group(2)
+    return lambda cur, f, t: fn(cur, f, t, team=team)
 
 
 # --------------------------------------------------------------------------- #

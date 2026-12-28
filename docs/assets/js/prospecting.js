@@ -1038,13 +1038,54 @@
 
   /* Configuración → «Equipos de BDRs» (2026-12-17). El equipo sale del líder del Dream Team
      (users.lider): Ana = VinttiKids, Justo = NextGen. Los paneles por equipo, Outbound Review,
-     el Slack semanal y «Rotar registro» por equipo leen eso. Cambiar acá escribe users.lider. */
+     el Slack semanal y «Rotar registro» por equipo leen eso. Cambiar acá escribe users.lider.
+     Los equipos creados (2026-12-28, prospecting/teams.py) son grupos extra con lista propia:
+     no tocan el líder ni sacan a nadie de VinttiKids / NextGen. */
+  function teamForm(host, bdrs, t) {
+    var on = {};
+    ((t && t.members) || []).forEach(function (e) { on[e] = true; });
+    var people = bdrs.map(function (b) { return { email: b.email, label: b.name || b.email }; })
+      .concat(((t && t.former) || []).map(function (e) { return { email: e, label: e + " · ya no es BDR" }; }));
+    host.innerHTML =
+      '<div class="pr-teamform"><label class="pr-wf-lbl" for="prTeamName">Nombre del equipo</label>' +
+        '<input id="prTeamName" class="pr-filter__input" maxlength="40" value="' + esc(t ? t.team : "") + '" placeholder="Ej.: Outbound LATAM">' +
+        '<span class="pr-wf-lbl">BDRs</span><div class="pr-wf-chips">' +
+        people.map(function (p) {
+          return '<button type="button" class="pr-wf-chip' + (on[p.email] ? " is-on" : "") + '" aria-pressed="' + !!on[p.email] + '" data-team-bdr="' + esc(p.email) + '">' + esc(p.label) + "</button>";
+        }).join("") + "</div>" +
+        '<p class="pr-note">Siguen también en su equipo actual y no cambia su líder. Cuentan todos sus SQLs, incluso los anteriores. ' +
+          "El equipo sale en Paneles, Outbound Review, «Rotar registro» y el Slack de los lunes.</p>" +
+        '<p class="pr-teamform__err" role="alert" hidden></p>' +
+        '<div class="pr-teamform__acts"><button type="button" class="pr-btn pr-btn--primary" data-team-save>' + (t ? "Guardar" : "Crear equipo") + "</button>" +
+          '<button type="button" class="pr-btn" data-team-cancel>Cancelar</button></div></div>';
+    var err = host.querySelector(".pr-teamform__err"), save = host.querySelector("[data-team-save]");
+    host.querySelectorAll("[data-team-bdr]").forEach(function (c) {
+      c.onclick = function () {
+        var e = c.getAttribute("data-team-bdr");
+        on[e] = !on[e];
+        c.classList.toggle("is-on", on[e]);
+        c.setAttribute("aria-pressed", String(on[e]));
+      };
+    });
+    host.querySelector("[data-team-cancel]").onclick = function () { host.innerHTML = ""; };
+    save.onclick = function () {
+      save.disabled = true;
+      err.hidden = true;
+      api("/prospecting/bdr-teams" + (t ? "/" + t.id : ""), { method: t ? "PATCH" : "POST", body: JSON.stringify({
+        name: $("prTeamName").value, members: Object.keys(on).filter(function (e) { return on[e]; }) }) })
+        .then(function () { toast(t ? "Equipo guardado." : "Equipo creado."); return refreshOptions(); })
+        .then(showBdrTeams)
+        .catch(function (e) { save.disabled = false; err.textContent = e.message; err.hidden = false; });
+    };
+    $("prTeamName").focus();
+    host.scrollIntoView({ block: "nearest" });
+  }
   function showBdrTeams() {
     drawerSave = null;
     $("prDrawerEyebrow").textContent = "Configuración";
     $("prDrawerTitle").textContent = "Equipos de BDRs";
     $("prDrawer").classList.add("pr-drawer--wide");
-    $("prDrawerSub").textContent = "Each BDR's team comes from their leader in Vintti Dream Team. Changing it here changes their leader there too.";
+    $("prDrawerSub").textContent = "Creá equipos nuevos o cambiá quién está en VinttiKids y NextGen.";
     $("prDrawerFoot").hidden = true;
     $("prDrawerBody").innerHTML = '<p class="pr-note">Cargando…</p>';
     openDrawer();
@@ -1054,10 +1095,22 @@
         return (a.team ? 1 : 0) - (b.team ? 1 : 0) || String(a.name || a.email).localeCompare(String(b.name || b.email), "es");
       });
       var missing = rows.filter(function (b) { return !b.team; }).length;
+      var custom = r.custom_teams || [], nameOf = {};
+      rows.forEach(function (b) { nameOf[b.email] = b.name || b.email; });
       $("prDrawerBody").innerHTML =
+        '<div class="pr-teams__head"><h3>Equipos creados</h3>' +
+          '<button type="button" class="pr-btn pr-btn--primary" data-team-new><i class="fa-solid fa-plus"></i> Nuevo equipo</button></div>' +
+        "<div data-team-form></div>" +
+        (custom.length ? custom.map(function (t) {
+          return '<div class="pr-teams__item"><div><strong>' + esc(t.team) + '</strong><div class="pr-note">' +
+              esc(t.members.map(function (e) { return nameOf[e] || e + " (ya no es BDR)"; }).join(", ")) + "</div></div>" +
+            '<button type="button" class="pr-btn" data-team-edit="' + t.id + '">Editar</button>' +
+            '<button type="button" class="pr-btn pr-btn--danger" data-team-del="' + t.id + '">Eliminar</button></div>';
+        }).join("") : '<p class="pr-note">Todavía no hay. Un equipo nuevo se suma a VinttiKids y NextGen: nadie sale del suyo.</p>') +
+        '<div class="pr-teams__head"><h3>VinttiKids y NextGen</h3></div>' +
         '<p class="pr-note">' + (missing
-          ? "<strong>" + missing + " BDR" + (missing === 1 ? "" : "s") + " sin equipo</strong>: no salen en los paneles por equipo ni en «Rotar registro» por equipo hasta que les asignes uno."
-          : "Todos los BDRs activos tienen equipo.") + "</p>" +
+          ? "El equipo sale del líder en el Dream Team: cambiarlo acá cambia también su líder. <strong>" + missing + " BDR" + (missing === 1 ? "" : "s") + " sin equipo</strong>: no salen en los paneles por equipo ni en «Rotar registro» por equipo hasta que les asignes uno."
+          : "El equipo sale del líder en el Dream Team: cambiarlo acá cambia también su líder.") + "</p>" +
         '<table class="pr-table pr-bdrteams" style="margin-top:12px"><thead><tr><th>BDR</th><th>Email</th><th>Líder actual</th><th>Equipo</th></tr></thead><tbody>' +
         rows.map(function (b) {
           return "<tr><td><strong>" + esc(b.name || b.email) + "</strong>" + (b.team ? "" : ' <span class="pr-note">· sin equipo</span>') + "</td>" +
@@ -1068,6 +1121,23 @@
                 return '<option value="' + esc(t.key) + '"' + (t.key === b.team ? " selected" : "") + ">" + esc(t.team + " (" + t.lead + ")") + "</option>";
               }).join("") + "</select></td></tr>";
         }).join("") + "</tbody></table>";
+      var body = $("prDrawerBody"), host = body.querySelector("[data-team-form]");
+      var byId = function (id) { return custom.filter(function (t) { return String(t.id) === id; })[0]; };
+      body.querySelector("[data-team-new]").onclick = function () { teamForm(host, r.bdrs || [], null); };
+      body.querySelectorAll("[data-team-edit]").forEach(function (b) {
+        b.onclick = function () { teamForm(host, r.bdrs || [], byId(b.getAttribute("data-team-edit"))); };
+      });
+      body.querySelectorAll("[data-team-del]").forEach(function (b) {
+        b.onclick = function () {
+          var t = byId(b.getAttribute("data-team-del"));
+          if (!confirm("¿Eliminar el equipo «" + t.team + "»? Sus paneles desaparecen. Las personas y sus SQLs no se tocan.")) return;
+          b.disabled = true;
+          api("/prospecting/bdr-teams/" + t.id, { method: "DELETE" })
+            .then(function () { toast("Equipo eliminado."); return refreshOptions(); })
+            .then(showBdrTeams)
+            .catch(function (e) { b.disabled = false; alert(e.message); });
+        };
+      });
       $("prDrawerBody").querySelectorAll("[data-bdr-team]").forEach(function (sel) {
         sel.onchange = function () {
           if (!sel.value) return;

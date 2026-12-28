@@ -1058,6 +1058,47 @@ def bdr_teams_save():
         return jsonify(out)
 
 
+def _team_write(fn):
+    """Alta / edición / borrado de un equipo creado: mismo permiso y mismos errores."""
+    from psycopg2.errors import UniqueViolation
+
+    try:
+        with _Db() as cur:
+            denied = _gate(cur, settings=True)
+            if denied:
+                return denied
+            out = fn(cur)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except UniqueViolation:  # dos personas crearon el mismo nombre a la vez
+        return jsonify({"error": "Ya hay un equipo con ese nombre."}), 400
+    return jsonify(out) if out else (jsonify({"error": "Ese equipo ya no existe."}), 404)
+
+
+@bp.post("/bdr-teams")
+def bdr_team_create():
+    """Body: name, members (emails de BDRs activos). Equipo extra: no toca `users.lider`."""
+    from prospecting import teams
+
+    body = request.get_json(silent=True) or {}
+    return _team_write(lambda cur: teams.create(cur, body.get("name"), body.get("members"), _current_email()))
+
+
+@bp.patch("/bdr-teams/<int:team_id>")
+def bdr_team_update(team_id: int):
+    from prospecting import teams
+
+    body = request.get_json(silent=True) or {}
+    return _team_write(lambda cur: teams.update(cur, team_id, body.get("name"), body.get("members")))
+
+
+@bp.delete("/bdr-teams/<int:team_id>")
+def bdr_team_delete(team_id: int):
+    from prospecting import teams
+
+    return _team_write(lambda cur: {"ok": True} if teams.delete(cur, team_id) else None)
+
+
 @bp.delete("/deleted/<int:deleted_id>")
 def deleted_allow_back(deleted_id: int):
     with _Db() as cur:
@@ -1108,10 +1149,6 @@ def panel_data(key: str):
     from datetime import date as _date
     from prospecting import panels
 
-    fn = panels.PANELS.get(key)
-    if not fn:
-        return jsonify({"error": "not_found"}), 404
-
     def _d(name):
         v = (request.args.get(name) or "").strip()
         try:
@@ -1124,6 +1161,9 @@ def panel_data(key: str):
         denied = _gate(cur, staff=key in panels.STAFF_PANELS)
         if denied:
             return denied
+        fn = panels.resolve_panel(cur, key)
+        if not fn:
+            return jsonify({"error": "not_found"}), 404
         out = fn(cur, _d("from"), _d("to"))
         out["tenure"] = panels.tenure(cur)  # inicio / fin de cada BDR (línea del mapa de calor)
         return jsonify(_json_safe(out))

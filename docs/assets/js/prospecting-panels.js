@@ -137,7 +137,7 @@
   var BDR_WORD = { all: "Todos los BDRs", none: "Ningún BDR", plural: "BDRs", one: "1 BDR", head: "BDR", icon: "fa-user-group" };
   function panel(metric, key, title, team) {
     var m = METRICS[metric];
-    return { key: key, title: title, group: m.fixedHeading ? m.name : m.name + " - Monthly YTD", subtitle: m.subtitle || "",
+    return { key: key, metric: metric, title: title, group: m.fixedHeading ? m.name : m.name + " - Monthly YTD", subtitle: m.subtitle || "",
       render: function (el) { return CountByBdr(el, { key: key, uid: this.uid, title: title, team: team, m: m }); },
       heading: function (inst) {
         return m.fixedHeading ? m.name : m.name + " - " + FREQ_EN[(inst && inst.freq()) || "month"] + " YTD";
@@ -173,6 +173,33 @@
   // preferencia guardada van por `uid`, no por `key`.
   PANELS.forEach(function (p, i) { p.uid = p.key + "__" + i; });
 
+  /* Equipos creados en Configuración (2026-12-28): los mismos 4 paneles que VinttiKids / NextGen,
+     al final de su grupo. `uid` propio (no por posición) para no correr los de fábrica. */
+  var BASE_PANELS = PANELS, teamsSig = "";
+  var TEAM_PANELS = { sql: ["sqls_by_bdr", "SQLs by BDR"], intro: ["intro_calls", "Intro calls by BDR"],
+    lq: ["lead_quality", "Lead Quality"], lqb: ["lead_quality", "Lead Quality x BDR"] };
+  function customTeams() { return ((P().options() || {}).bdr_teams || []).filter(function (t) { return t.custom; }); }
+  /* Devuelve true si cambiaron los equipos (hay que rearmar el selector). */
+  function syncTeamPanels() {
+    var teams = customTeams();
+    var sig = JSON.stringify(teams.map(function (t) { return [t.key, t.team]; }));
+    if (sig === teamsSig) return false;
+    teamsSig = sig;
+    PANELS = [];
+    BASE_PANELS.forEach(function (p, i) {
+      p.inst = null;
+      PANELS.push(p);
+      var next = BASE_PANELS[i + 1], def = TEAM_PANELS[p.metric];
+      if (!def || (next && next.metric === p.metric)) return;
+      teams.forEach(function (t) {
+        var tp = panel(p.metric, def[0] + "_" + t.key, def[1] + " · " + t.team, t.team);
+        tp.uid = tp.key + "__" + p.metric;
+        PANELS.push(tp);
+      });
+    });
+    return true;
+  }
+
   /* Uno a la vez: barra con ‹ selector › arriba. Cada panel se arma la primera vez que se
      muestra (no pide datos de los que no se ven) y después sólo se oculta, así conserva sus
      filtros. El último visto queda en el navegador. */
@@ -182,7 +209,9 @@
   function show() {
     root = document.getElementById("prPanelsView");
     if (!root) return;
-    if (!bound) {
+    var changed = syncTeamPanels();
+    if (!bound || changed) {
+      current = 0;
       try {
         var saved = localStorage.getItem(CUR_KEY);
         PANELS.forEach(function (p, i) { if (p.uid === saved || p.key === saved) current = i; });
@@ -216,7 +245,7 @@
         if (e.target.closest("[data-nav-gaps]")) openGaps();
       });
       root.querySelector("[data-nav-select]").addEventListener("change", function (e) { go(Number(e.target.value)); });
-      document.addEventListener("keydown", function (e) {
+      if (!bound) document.addEventListener("keydown", function (e) {
         if (root.hidden || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
         if (e.target.closest && e.target.closest("input, select, textarea, [contenteditable]")) return;
         if (document.querySelector(".pr-drawer.is-open")) return;
@@ -228,12 +257,12 @@
       setNavH();
       if (window.ResizeObserver) new ResizeObserver(setNavH).observe(nav);
       // Sombra bajo los filtros sólo cuando ya están pegados.
-      root.addEventListener("scroll", function () {
+      if (!bound) root.addEventListener("scroll", function () {
         var head = root.querySelector(".pp-card:not([hidden]) > .pp-card__head");
         if (head) head.classList.toggle("is-stuck", root.scrollTop > 8);
       }, { passive: true });
       // Al guardar un contacto / negocio (sus fichas disparan el evento): bandeja y panel al día.
-      document.addEventListener("prospecting:gaps-changed", function () {
+      if (!bound) document.addEventListener("prospecting:gaps-changed", function () {
         if (!root || root.hidden) return;
         loadGaps();
         var cp = PANELS[current];
@@ -332,7 +361,7 @@
         "<th>BDR</th><th>Equipo</th><th>Alta</th><th>Baja</th></tr></thead><tbody>" +
         rows.map(function (r) {
           return "<tr><td>" + dot(r.email) + "<strong>" + esc(r.name || r.email) + '</strong><div class="pr-note">' + esc(r.email) + "</div></td>" +
-            "<td>" + esc(r.team) + ' <span class="pr-note">(' + esc(r.lead) + ")</span></td>" +
+            "<td>" + esc(r.team) + (r.lead ? ' <span class="pr-note">(' + esc(r.lead) + ")</span>" : "") + "</td>" +
             "<td>" + esc(r.start ? P().fmtDate(r.start) : "—") + "</td>" +
             "<td>" + (r.end ? esc(P().fmtDate(r.end)) : '<span class="pr-note">Activa</span>') + "</td></tr>";
         }).join("") + "</tbody></table></div>" +
@@ -404,13 +433,16 @@
   /* «Descargar todo» (2026-12-03): UN CSV con todas las filas de SQLs, Intro calls, Lead Quality
      y Not ICP, con el Desde/Hasta del panel visible (Not ICP no tiene fecha: va completo). Los
      paneles por equipo no se repiten: el backend filtra el equipo sólo por Scheduled By
-     (panels.TEAMS), así que sus filas dan el mapa email → equipo para la columna «Equipo». */
+     (panels.teams_of), así que sus filas dan el mapa email → equipos para la columna «Equipo»
+     («NextGen + Otro» si la persona está en varios). */
   var EXPORT_METRICS = [
     { key: "sqls_by_bdr", label: "SQL", dateLabel: "SQL Date" },
     { key: "intro_calls", label: "Intro call", dateLabel: "Date of Meeting Scheduled" },
     { key: "lead_quality", label: "Lead Quality", dateLabel: "Meeting Date & Time" }
   ];
-  var EXPORT_TEAMS = [["vinttikids", "VinttiKids"], ["nextgen", "NextGen"]];
+  function exportTeams() {
+    return [["vinttikids", "VinttiKids"], ["nextgen", "NextGen"]].concat(customTeams().map(function (t) { return [t.key, t.team]; }));
+  }
   var EXPORT_COLS = [["metric", "Métrica"], ["team", "Equipo"], ["contact_name", "Contacto"], ["email", "Email"],
     ["company_name", "Empresa"], ["domain", "Dominio"], ["deal_name", "Negocio"], ["stage_label", "Etapa"],
     ["lead_life", "Lead Life"], ["date", "Fecha"], ["date_kind", "Qué fecha es"], ["rebooked_to", "Reagendó para"],
@@ -427,6 +459,7 @@
     var rg = (cur && cur.inst && cur.inst.range) ? cur.inst.range() : { from: today.slice(0, 4) + "-01-01", to: today };
     var qs = "?from=" + encodeURIComponent(rg.from) + "&to=" + encodeURIComponent(rg.to);
     var get = function (key) { return P().api("/prospecting/panels/" + key + qs).then(function (r) { return r.rows || []; }); };
+    var EXPORT_TEAMS = exportTeams();
     var jobs = [];
     EXPORT_METRICS.forEach(function (m) {
       jobs.push(get(m.key));
@@ -444,17 +477,23 @@
       EXPORT_METRICS.forEach(function (m, i) {
         var base = i * (EXPORT_TEAMS.length + 1);
         EXPORT_TEAMS.forEach(function (t, j) {
-          res[base + 1 + j].forEach(function (r) { if (r.scheduled_by) teamOf[r.scheduled_by] = t[1]; });
+          res[base + 1 + j].forEach(function (r) {
+            var e = r.scheduled_by;
+            if (!e) return;
+            teamOf[e] = teamOf[e] || [];
+            if (teamOf[e].indexOf(t[1]) === -1) teamOf[e].push(t[1]);
+          });
         });
       });
+      var teamText = function (e) { return ((e && teamOf[e]) || []).join(" + "); };
       EXPORT_METRICS.forEach(function (m, i) {
         res[i * (EXPORT_TEAMS.length + 1)].forEach(function (r) {
-          out.push(Object.assign({}, r, { metric: m.label, date_kind: m.dateLabel, team: teamOf[r.scheduled_by] || "" }));
+          out.push(Object.assign({}, r, { metric: m.label, date_kind: m.dateLabel, team: teamText(r.scheduled_by) }));
         });
       });
       res[res.length - 1].forEach(function (r) {
         out.push(Object.assign({}, r, { metric: "Not ICP", company_name: r.name,
-          team: (r.owner && teamOf[r.owner]) || "" }));
+          team: teamText(r.owner) }));
       });
       downloadCsv("paneles_" + rg.from + "_a_" + rg.to + ".csv", EXPORT_COLS, out);
       done();
@@ -1216,9 +1255,14 @@
 
     /* ---- Cálculo por período ---- */
     function inPeriod(r, k) { return r.date && periodKey(r.date, FREQ) === k; }
-    function teamF(team) { return function (r) { return !team || r.team === team; }; }
-    // Total de Team Development = Ana + Justo (como la planilla): sin quien no es de ningún equipo.
-    function bothTeams(r) { return !!r.team; }
+    // Una persona puede estar en varios equipos (`teams`): cada registro cuenta en todos ellos.
+    function teamF(team) { return function (r) { return !team || (r.teams || [r.team]).indexOf(team) !== -1; }; }
+    // Total de Team Development = registros de cualquier equipo, UNA vez (las filas por equipo
+    // pueden sumar más), sin quien no es de ningún equipo.
+    function anyTeam(r) { return r.teams ? r.teams.length > 0 : !!r.team; }
+    // Fijos: el líder con la etiqueta del equipo («Anita · VinttiKids»). Creados: sólo el nombre.
+    function teamLabel(t) { return t.lead || t.team; }
+    function teamTag(t) { return t.lead ? t.team : ""; }
     function srcF(src) { return function (r) { return r.source_bucket === src; }; }
     function countRows(kind, f, k) { return st.rows.filter(function (r) { return r.kind === kind && inPeriod(r, k) && f(r); }); }
     /* Lead Quality % (definición de la owner, 2026-12-01): (SQLs + Timing) / intro calls de los
@@ -1275,25 +1319,32 @@
         });
       };
       out.push({ label: "BDRs total", lvl: 0, cell: function (k) {
-        var rows = [];
-        T.forEach(function (t) { rows = rows.concat(bdrRows(t, k)); });
+        // Quien está en varios equipos cuenta una vez; el detalle los nombra a todos.
+        var rows = [], by = {};
+        T.forEach(function (t) {
+          bdrRows(t, k).forEach(function (b) {
+            if (by[b.email]) { by[b.email].team += " + " + b.team; by[b.email].lead = by[b.email].lead || b.lead; return; }
+            by[b.email] = b;
+            rows.push(b);
+          });
+        });
         return { v: rows.length, rows: rows, m: OR_M.bdr };
       } });
       T.forEach(function (t) {
-        out.push({ label: t.lead, tag: t.team, lvl: 1, cell: function (k) {
+        out.push({ label: teamLabel(t), tag: teamTag(t), lvl: 1, cell: function (k) {
           var rows = bdrRows(t, k);
           return { v: rows.length, rows: rows, m: OR_M.bdr, title: rows.map(function (b) { return b.name || b.email; }).join(", ") };
         } });
       });
       gap();
-      count("SQLs", "sql", bothTeams, 0);
-      T.forEach(function (t) { count(t.lead, "sql", teamF(t.key), 1, { tag: t.team }); });
+      count("SQLs", "sql", anyTeam, 0);
+      T.forEach(function (t) { count(teamLabel(t), "sql", teamF(t.key), 1, { tag: teamTag(t) }); });
       gap();
-      lq("Lead Quality % (last 30 days)", bothTeams, 0);
-      T.forEach(function (t) { lq(t.lead, teamF(t.key), 1); out[out.length - 1].tag = t.team; });
+      lq("Lead Quality % (last 30 days)", anyTeam, 0);
+      T.forEach(function (t) { lq(teamLabel(t), teamF(t.key), 1); out[out.length - 1].tag = teamTag(t); });
       gap();
-      count("Intro Calls", "intro", bothTeams, 0);
-      T.forEach(function (t) { count(t.lead, "intro", teamF(t.key), 1, { tag: t.team }); });
+      count("Intro Calls", "intro", anyTeam, 0);
+      T.forEach(function (t) { count(teamLabel(t), "intro", teamF(t.key), 1, { tag: teamTag(t) }); });
       head("Prospecting & Workflows");
       [["SQLs", "sql"], ["MQLs", "intro"]].forEach(function (g, gi) {
         if (gi) gap();
