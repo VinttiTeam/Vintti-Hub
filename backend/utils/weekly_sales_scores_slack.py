@@ -111,9 +111,10 @@ PART_SEP = "\n\u2063PART\u2063\n"
 
 def build_text(hoy: date, week_rows: List[Dict[str, Any]], month_rows: List[Dict[str, Any]],
                per: Dict[str, date], team_of: Dict[str, str]) -> str:
-    # Fecha y W = el lunes de esta semana, aunque una corrida atrasada lo mande mar/mié.
+    # Fecha = el lunes de esta semana, aunque una corrida atrasada lo mande mar/mié.
+    # W = la semana resumida (la anterior), pedido de la owner 2026-12-28.
     lunes = per["week_to"] + timedelta(days=1)
-    iso_week = lunes.isocalendar()[1]  # como el mensaje manual: W46 = lunes 9-nov
+    iso_week = per["week_from"].isocalendar()[1]
     parts = [f":bar_chart: *WEEKLY SALES SCORES — W{iso_week} | {lunes.day} de {MESES[lunes.month - 1]}*"]
 
     weekly = [f"*Weekly Recap — {len(week_rows)} SQLs*"]

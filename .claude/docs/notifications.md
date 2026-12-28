@@ -107,14 +107,14 @@ Valentina Cadirola (desde el 2026-12-22, ver `prospecting.md` → Paneles).
 
 - **Weekly Recap** = semana anterior lun-dom (empresa — @Scheduled By). **Monthly Recap** = del
   día 1 del mes del domingo anterior hasta ese domingo: Top Bookers (1º 🥇, 2º 🥈, 3º+ 🥉; empates
-  comparten medalla) y NextGen vs VinttiKids (`panels.TEAMS`). La W es la semana ISO del lunes
-  de envío (como el mensaje manual).
+  comparten medalla) y NextGen vs VinttiKids (`panels.TEAMS`). La W es la semana ISO
+  resumida (la anterior al envío, desde el 2026-12-28); la fecha es la del lunes de envío.
 - Cron `.github/workflows/weekly-sales-scores-slack.yml` → `POST /reminders/weekly_sales_scores/due`
   con `X-Audit-Token`. `?dry=1` devuelve el texto sin postear; `?force=1` postea una prueba
   cualquier día sin tocar el log. Desde el lunes 07:00 AR; si GitHub no dispara el lunes (pasó el
   2026-11-30: una sola corrida, a las 02:21 AR → `too_early`), sale con la primera corrida del martes
   o miércoles (cron cada hora lun-mié; del jueves en adelante `too_late`). Fecha y W del encabezado
-  son las del lunes aunque salga después. Un mensaje por semana lo
+  no cambian aunque salga después del lunes. Un mensaje por semana lo
   garantiza `weekly_sales_scores_log` (autocreada, PK `week_start`), reclamada antes de postear y
   soltada si Slack falla.
 - Canal `C09C4C6RHNK` (hardcodeado, definitivo desde el 2026-11-27; antes el de prueba `C0C0UQ7SYBW`). El bot tiene que estar invitado.
