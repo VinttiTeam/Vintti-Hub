@@ -36,7 +36,7 @@ No hace falta Node.
 ## 3. Puesta en marcha (una sola vez)
 
 ```bash
-git clone https://github.com/VinttiHub/Vintti-Hub.git
+git clone https://github.com/VinttiTeam/Vintti-Hub.git
 cd Vintti-Hub/backend
 python3 -m venv .venv
 source .venv/bin/activate
