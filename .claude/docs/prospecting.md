@@ -687,6 +687,10 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   - al guardar, un toast «Ahora cuenta» o «Todavía falta»;
   - en la bandeja (`GET /prospecting/panels/gaps`, botón de la barra ‹ ›): una BDR ve lo suyo sin
     negocios; staff ve todo, con filtro por BDR.
+  **SQL Date sin haber llegado a SQL (2026-12-29)**: la ficha del negocio avisa (`sqlNotice()` en
+  `prospecting-deals.js`, con `before_sql` = `deals.lost_before_sql()` de `_deal_out`) y ofrece «Pasar a
+  SQL», que guarda y abre el popup de la etapa. Sólo avisa, no frena. Casos Commited Staff y LeadIQ:
+  contaban como SQL sin cuenta en el CRM.
   Las fichas disparan `prospecting:gaps-changed` y Paneles recarga la bandeja y el panel visible.
   **Inicio y fin de cada BDR (2026-11-13)**: tabla `prospect_bdr_tenure` (email, inicio, fin,
   `end_reason` = `left` | `role_change`), autocreada y **sembrada con la tabla «Status of Contract» de

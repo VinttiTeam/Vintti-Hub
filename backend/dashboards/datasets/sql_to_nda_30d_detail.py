@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from ._now import today_ar
 
 from ._periods import window_bounds
+from ._sql_accounts import SQL_ACCOUNTS
 from ._sql_anchor import SQL_ANCHOR
 
 
@@ -47,7 +48,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           -- R1: ancla SQL = fecha real del meeting (sql_meeting_date), estricto: solo cuentas con reunión real.
           SELECT a.account_id, a.client_name,
                  {SQL_ANCHOR} AS creation_d
-          FROM account a
+          FROM {SQL_ACCOUNTS} a
           CROSS JOIN ventana v
           WHERE {SQL_ANCHOR} IS NOT NULL
             AND COALESCE(a.vintti_internal, FALSE) = FALSE

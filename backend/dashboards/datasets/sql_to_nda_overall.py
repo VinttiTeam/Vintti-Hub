@@ -22,6 +22,7 @@ from ._now import today_ar
 
 
 from ._sales_scope import sales_leads as _sales_leads
+from ._sql_accounts import SQL_ACCOUNTS
 from ._sql_anchor import SQL_ANCHOR
 
 
@@ -57,7 +58,7 @@ def _query_snapshot(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
         cohort AS (
           -- R1: ancla SQL = fecha real del meeting (sql_meeting_date), estricto: solo cuentas con reunión real.
           SELECT a.account_id
-          FROM account a
+          FROM {SQL_ACCOUNTS} a
           CROSS JOIN ventana v
           WHERE {SQL_ANCHOR} IS NOT NULL
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
@@ -103,7 +104,7 @@ def _query_history(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           SELECT
             a.account_id,
             DATE_TRUNC('month', {SQL_ANCHOR})::date AS mes
-          FROM account a
+          FROM {SQL_ACCOUNTS} a
           WHERE {SQL_ANCHOR} IS NOT NULL
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
             AND TRIM(LOWER(a.account_manager)) = ANY(%(sales_leads)s)

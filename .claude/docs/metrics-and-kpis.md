@@ -258,6 +258,15 @@ oculta en esa sub-pestaña todo lo demás del channel (pill Window, OKRs, seccio
   SQL Date (desde el corte) de sus negocios. Caso que lo destapó (2026-12-15): The Type Founders,
   cuenta Website Organic / 3-dic vs negocio Outbound / 9-dic. 7 cuentas de 2026 difieren; la tabla
   `account` sigue con el dato viejo para el resto de las cards (arreglo de raíz pendiente).
+- **Negocio con SQL Date y sin cuenta (2026-12-29)**: también cuenta (`_deal_only_rows`), desde el
+  corte y sin importar la etapa (decisión de la owner: manda la SQL Date). La cuenta se crea recién
+  en la etapa SQL, así que una SQL Date cargada a mano en Intro Call no la tiene: Commited Staff y
+  LeadIQ, nov-2026, 11 acá vs 13 en «SQLs by BDR». Una fila por contacto, y se descarta si ya hay
+  cuenta con SQL con el mismo mail, contacto o empresa (C5 Restaurants tiene negocios repetidos). La
+  regla vive una sola vez en `datasets/_sql_accounts.py`: las cards de SQL de Sales que anclan en la
+  cuenta (SQL Sales, SQLs por BDRs, SQL → NDA, SQL → Close Win por cohorte y sus detalles) usan
+  `FROM {SQL_ACCOUNTS} a` en vez de `account`; esas filas llevan `account_id` negativo y en las tasas
+  suman sólo al denominador. `sql_to_clientwin_30d` no: ancla en opps cerradas, y sin cuenta no hay opp.
 - **Selector «Conversion Channel | Origin»** (2026-12-23): cambia con qué campo se reparten Sales /
   MKT / Otros; el total no cambia y AM queda igual. El backend manda `area` (canal) y `area_origin`
   (misma `area_of()` sobre el Origin: contacto del negocio › negocio › `account.where_come_from`) y el

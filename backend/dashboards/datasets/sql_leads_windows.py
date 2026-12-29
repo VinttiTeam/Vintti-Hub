@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from ._now import today_ar
 
 from ._periods import window_bounds
+from ._sql_accounts import SQL_ACCOUNTS
 from ._sql_anchor import SQL_ANCHOR
 
 
@@ -67,7 +68,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
     sql = f"""
         WITH sql_acc AS (
           SELECT {SQL_ANCHOR} AS sql_d
-          FROM account a
+          FROM {SQL_ACCOUNTS} a
           WHERE {SQL_ANCHOR} IS NOT NULL
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
             AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) = 'outbound'

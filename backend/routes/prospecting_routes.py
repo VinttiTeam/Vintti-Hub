@@ -2101,6 +2101,8 @@ def _deal_out(cur, deal_id: int, hub: dict | None = None) -> dict:
         out["candidates"] = deal_to_hub.waiting_candidates(cur, out)
         ok, why = deal_to_hub.applies(out)
         out["hub_rule"] = None if ok else why
+        # Nunca llegó a SQL: con SQL Date cargada, la ficha avisa y ofrece pasarlo (sqlNotice).
+        out["before_sql"] = deals_store.lost_before_sql(out)
         _with_gaps(cur, out, "deal", deal_id)
     if hub:
         out["hub"] = {k: v for k, v in hub.items() if k != "after_commit"}

@@ -639,6 +639,7 @@
       '<label class="pr-filter"><span class="pr-filter__label">Etapa</span><select class="pr-filter__input" id="pdStage">' +
         stageOptions(d.pipeline_key, d.stage_key) + "</select></label></section>";
     if (!isNew) body += hubBox(d);
+    body += '<div id="pdSqlWarn" hidden></div>';
     if (!isNew) body += gapBanner(d.metric_gaps);
     // Empresa + contactos
     body += '<section class="pc-company"><span class="pr-filter__label">Empresa</span>' +
@@ -668,6 +669,7 @@
     }
     $("pdPanelBody").innerHTML = body;
     bindGapBanner();
+    bindSqlNotice();
     if (isNew && pdCompany.name) {
       var nm = $("pdPanelBody").querySelector('[data-k="name"]');
       if (nm && !nm.value) nm.value = pdCompany.name;
@@ -893,6 +895,55 @@
     });
   }
 
+  /* SQL Date en un negocio que nunca llegó a SQL (2026-12-29: Commited Staff y LeadIQ). La
+     fecha se puede cargar en cualquier etapa y no mueve nada: el negocio cuenta como SQL en los
+     paneles y el dashboard, pero sigue sin cuenta en el CRM. Sólo avisa, no frena: a veces hay
+     que corregir la fecha de un negocio ya perdido. Se ve arriba y, si la acaban de tocar,
+     también debajo del campo. */
+  function sqlNotice() {
+    var el = $("pdPanelBody").querySelector('.pc-group [data-k="sql_date"]');
+    var pipe = $("pdPipe").value, stage = $("pdStage").value;
+    var keys = stagesOf(pipe).map(function (s) { return s.key; });
+    var at = keys.indexOf("sql");
+    if (!el || isEmpty(C().readFieldValue(el)) || at === -1 || cur.opportunity_id) return "";
+    if (cur.id && !cur.before_sql) return "";
+    if (stage !== "closed_lost" && keys.indexOf(stage) >= at) return "";
+    return '<div class="pc-banner pc-banner--gap"><i class="fa-solid fa-triangle-exclamation"></i><div>' +
+      "<strong>Tiene SQL Date, pero está en " + esc(stageLabel(pipe, stage)) + "</strong> y nunca pasó por SQL. " +
+      "Con la fecha ya cuenta como SQL en los paneles y el dashboard, pero la cuenta del CRM se crea o vincula recién al pasarlo a SQL. Si no fue un SQL, borrá la fecha." +
+      '<div class="pd-gap-sug">¿Lo pasás a SQL?' + (stage === "closed_lost" ? " Se reabre el negocio." : "") +
+      ' <button type="button" class="pr-btn pd-mini" data-pd-tosql>Pasar a SQL</button></div></div></div>';
+  }
+  function bindSqlNotice() {
+    var body = $("pdPanelBody"), top = $("pdSqlWarn"), near = null;
+    var el = body.querySelector('.pc-group [data-k="sql_date"]');
+    if (el) {
+      near = document.createElement("div");
+      near.className = "pc-field--wide";
+      near.hidden = true;
+      el.closest(".pc-field").insertAdjacentElement("afterend", near);
+    }
+    var paint = function () {
+      var h = sqlNotice();
+      top.innerHTML = h;
+      top.hidden = !h;
+      if (!near) return;
+      var touched = !!h && !sameValue(cur.sql_date, C().readFieldValue(el), "date");
+      near.innerHTML = touched ? h : "";
+      near.hidden = !touched;
+    };
+    // Propiedades y no addEventListener: pdPanelBody es el mismo nodo en cada render.
+    body.onchange = paint;
+    body.onclick = function (e) {
+      if (!e.target.closest("[data-pd-tosql]")) return;
+      $("pdStage").value = "sql";
+      paint();
+      if (cur.id) save(false);  // guarda lo cargado y abre el popup de la etapa SQL
+      else $("pdStatus").textContent = "Etapa SQL puesta: falta Guardar.";
+    };
+    paint();
+  }
+
   function save(isNew) {
     var status = $("pdStatus");
     var d = cur;
@@ -960,10 +1011,13 @@
       return changeStage(Object.assign({}, d, patch), stage, pipe !== d.pipeline_key ? pipe : null).then(function (r) { if (r) last = r; });
     });
     chain.then(function () {
+      // Cancelaron el popup de la etapa y no había otra cosa para guardar.
+      if (!last) { render(d); status.textContent = "Sin guardar."; return; }
       if (last && last.hub && (last.hub.account || last.hub.opportunity || last.hub.waiting || last.hub.error)) announceHub(last);
       else P().toast('<i class="fa-solid fa-handshake"></i> Negocio guardado.');
       if (last) render(last);
-      status.textContent = "Guardado.";
+      status.textContent = stageChanged && last.stage_key === d.stage_key && last.pipeline_key === d.pipeline_key
+        ? "Guardado. La etapa no cambió." : "Guardado.";
       document.dispatchEvent(new CustomEvent("prospecting:gaps-changed"));  // bandeja «Faltan datos»
       if (curOpts.onSaved) curOpts.onSaved(last);
     }).catch(function (err) { status.textContent = "Error: " + err.message; });

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from ._now import today_ar
+from ._sql_accounts import SQL_ACCOUNTS
 from ._sql_anchor import SQL_ANCHOR
 
 
@@ -38,7 +39,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           a.client_name,
           TO_CHAR({SQL_ANCHOR}, 'YYYY-MM-DD') AS creation_date,
           COALESCE(a.account_manager, '')              AS account_manager
-        FROM account a
+        FROM {SQL_ACCOUNTS} a
         WHERE {SQL_ANCHOR} IS NOT NULL
           AND COALESCE(a.vintti_internal, FALSE) = FALSE
           AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) = 'outbound'

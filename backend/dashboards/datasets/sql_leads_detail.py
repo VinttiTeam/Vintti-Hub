@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from ._now import today_ar
 
 from ._periods import window_bounds
+from ._sql_accounts import SQL_ACCOUNTS
 from ._sql_anchor import SQL_ANCHOR
 
 
@@ -84,7 +85,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           COALESCE(NULLIF(TRIM(a.conversion_channel), ''), '')              AS channel,
           COALESCE(NULLIF(TRIM(a.account_manager), ''), '')                 AS account_manager,
           TO_CHAR({SQL_ANCHOR}, 'YYYY-MM-DD') AS creation_date
-        FROM account a
+        FROM {SQL_ACCOUNTS} a
         -- SQL SALES = solo Outbound + owner M+B; ancla = fecha real del meeting
         -- (sql_meeting_date), estricto: solo cuentas con reunión real. Mismo filtro que sql_leads_windows.
         WHERE {SQL_ANCHOR} IS NOT NULL

@@ -15,6 +15,8 @@ barra, la celda y el detalle salen de las mismas filas.
     selector «Conversion Channel | Origin» del front elige cuál de las dos áreas usar.
     Si la cuenta tiene negocio en Prospecting, el canal, el Origin y la SQL Date (desde el corte) salen del
     negocio, porque la cuenta guarda los del día en que se creó (ver `_sql_rows`).
+    Desde 2026-12-29 suma también los negocios de Prospecting con SQL Date (desde el corte) que no
+    tienen cuenta: manda la SQL Date, no la etapa (ver `_deal_only_rows`).
   - AM: la regla de la card «New opportunities by AM» (`datasets/new_opps_am_detail.py`).
     Si cambia una de las dos reglas de origen, revisar ésta.
 """
@@ -23,6 +25,7 @@ from __future__ import annotations
 from datetime import date
 
 from dashboards.datasets._am_scope import am_history
+from dashboards.datasets._sql_accounts import DEAL_ONLY_SQL
 from dashboards.datasets._sql_anchor import SQL_ANCHOR, SQL_CUTOVER
 from prospecting.panels import _person_name_sql
 
@@ -186,9 +189,41 @@ def _sql_rows(cur, date_from: date, date_to: date) -> list:
     return out
 
 
+def _deal_only_rows(cur, date_from: date, date_to: date) -> list:
+    """SQLs de Prospecting sin cuenta en el CRM. La regla (y por qué) está en
+    `datasets/_sql_accounts.py`, compartida con las cards de SQL de la pestaña Sales."""
+    cur.execute(
+        f"""
+        SELECT u.*, COALESCE(st.label, u.stage_key, '') AS stage,
+               TRIM(CONCAT_WS(' ', u.first_name, u.last_name)) AS contact
+          FROM {DEAL_ONLY_SQL} u
+          LEFT JOIN prospect_deal_stages st
+            ON st.pipeline_key = u.pipeline_key AND st.stage_key = u.stage_key
+         WHERE u.sql_d BETWEEN %s AND %s
+         ORDER BY u.sql_d, u.client_name
+        """,
+        (date_from, date_to),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    names = _names(cur, {r["seller"] for r in rows if r["seller"]})
+    return [{
+        "area": area_of(r["channel"]),
+        "date": r["sql_d"].isoformat(),
+        "who": r["client_name"] or "",
+        "what": r["contact"] or r["email"] or "",
+        "model": "",
+        "stage": r["stage"],
+        "channel": r["channel"] or "",
+        "origin": r["origin"] or "",
+        "area_origin": area_of(r["origin"]),
+        "owner": names.get(r["seller"], r["seller"] or ""),
+        "account_id": None,
+    } for r in rows]
+
+
 def rows(cur, date_from: date, date_to: date) -> dict:
     am = _am_rows(cur, date_from, date_to)
-    sqls = _sql_rows(cur, date_from, date_to)
+    sqls = _sql_rows(cur, date_from, date_to) + _deal_only_rows(cur, date_from, date_to)
     return {
         "rows": sorted(am + sqls, key=lambda r: (r["date"] or "", r["area"])),
         "areas": list(AREAS),
