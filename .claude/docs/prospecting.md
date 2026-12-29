@@ -760,6 +760,10 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   (Clay)» y el «Test panel», que antes eran botones del header sólo para pgonzales: la ven
   pgonzales, mia, manuela y bahia (`can_configure` de `/prospecting/me` = admin o `WORKFLOW_EDITORS`;
   `POST /dummy/seed` y `DELETE /dummy` piden lo mismo con `_gate(cur, settings=True)`).
+- **Los filtros quedan puestos (2026-12-29)**: al entrar a una empresa y volver (o recargar), Empresas y Contactos
+  siguen con filtros, avanzados, orden y página hasta Clear / Reset / Discard o cambiar de pestaña.
+  `localStorage` `prospecting_filters_v1` (por email); se escribe en `renderViewBar()` / `renderCtViewBar()`:
+  todo cambio de filtros nuevo tiene que pasar por ahí. `changes` va sólo si la vista tiene cambios sin guardar.
 - **Vistas guardadas por persona (2026-10-14)** — sólo tipo Tabla por decisión de la owner (un kanban u
   otro tipo sería un `type` nuevo en `config`), como las de HubSpot: el `+` de las pestañas
   crea una vista con filtros, **filtros avanzados**, columnas en el orden que se arrastren,

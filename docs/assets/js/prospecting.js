@@ -206,6 +206,9 @@
     return api("/prospecting/companies?" + qs(currentFilters())).then(function (data) {
       if (seq !== loadSeq) return;
       state.total = data.total;
+      // La página recordada puede ya no existir (cambió la lista): se va a la última.
+      var lastPage = Math.max(1, Math.ceil(data.total / state.pageSize));
+      if (!data.rows.length && state.page > lastPage) { state.page = lastPage; return load(); }
       rowsById = {};
       data.rows.forEach(function (r) { rowsById[r.id] = r; });
       lastRows = data.rows;
@@ -1482,22 +1485,28 @@
     if (cur && cur.mine && ctIsDirty() && !confirm("La vista «" + cur.name + "» tiene cambios sin guardar. ¿Descartarlos?")) return;
     applyCtView(id);
   }
-  function applyCtView(id) {
+  function applyCtView(id, draft) {
     ctView = CT_VIEWS.some(function (v) { return v.id === id; }) ? id : null;
     ctCols = null;
     var vSort = ((ctViewObj() || {}).config || {}).sort;
     if (ctViewObj()) ctSort = vSort || "";
     else { try { ctSort = localStorage.getItem(CT_SORT_KEY) || ""; } catch (e) { ctSort = ""; } }
     try { localStorage.setItem(CT_VIEW_KEY, ctView == null ? "" : String(ctView)); } catch (e) {}
-    var f = ((ctViewObj() || {}).config || {}).filters || {};
+    draft = draft && draft.view === ctView ? draft : null;
+    var ch = draft && draft.changes;
+    if (ch && ctViewObj()) {
+      ctSort = ch.sort || "";
+      if (Array.isArray(ch.columns)) ctCols = normCtCols(ch.columns);
+    }
+    var f = (ch ? ch.filters : ((ctViewObj() || {}).config || {}).filters) || {};
     $("prCtQ").value = f.q || "";
     $("prCtLead").value = f.lead_life || "";
     $("prCtOwner").value = f.owner || "";
     $("prCtCompany").value = f.company || "";
-    var adv = ((ctViewObj() || {}).config || {}).advanced;
+    var adv = ch ? draftAdvanced(ch.advanced) : ((ctViewObj() || {}).config || {}).advanced;
     ctAdvanced = hasAdvanced(adv) ? JSON.parse(JSON.stringify(adv)) : null;
     renderCtAdvSummary();
-    ctState.page = 1;
+    ctState.page = draft ? draftPage(draft) : 1;
     ctSelected = {};
     ctSelAll = null;
     renderSegNote($("prCtSegNote"), ((ctViewObj() || {}).config || {}).segment_ids || null, "contactos");
@@ -1575,7 +1584,11 @@
   }
   function renderCtViewBar() {
     var bar = $("prCtViewBar");
-    if (!ctIsDirty()) { bar.hidden = true; bar.innerHTML = ""; return; }
+    var dirty = ctIsDirty();
+    rememberFilters("contact", { view: ctView, page: ctState.page, changes: !dirty ? null : {
+      filters: ctFilterInputs(), advanced: hasAdvanced(ctAdvanced) ? ctAdvanced : null,
+      columns: ctViewObj() ? ctColumns() : null, sort: ctSort } });
+    if (!dirty) { bar.hidden = true; bar.innerHTML = ""; return; }
     var v = ctViewObj();
     bar.hidden = false;
     bar.innerHTML = v && v.mine
@@ -1745,6 +1758,8 @@
     var cols = ctColumns(), span = cols.length + 1;
     $("prCtBody").innerHTML = '<tr><td class="pr-empty" colspan="' + span + '">Loading…</td></tr>';
     api("/prospecting/contacts?" + qs(q)).then(function (r) {
+      var lastPage = Math.max(1, Math.ceil(r.total / 25));
+      if (!r.rows.length && ctState.page > lastPage) { ctState.page = lastPage; loadContacts(); return; }
       ctState.total = r.total;
       ctRows = r.rows;
       renderCtRows();
@@ -2580,6 +2595,57 @@
     if (ME.sees_dummies && f.dummy) $("prFDummy").value = f.dummy;
   }
 
+  /* ---------- Filtros que quedan puestos (2026-12-29) ----------
+     Al entrar a una empresa y volver, la página carga de cero: lo último que se filtró en
+     Empresas y en Contactos queda en este navegador hasta reiniciarlo (Clear / Reset /
+     Discard) o cambiar de pestaña. Los cambios van en `changes` SÓLO si la vista los tiene sin
+     guardar: si no, una vista editada desde otro lado se vería con la configuración vieja. */
+  var FILTERS_KEY = "prospecting_filters_v1";
+  function readFilters() {
+    try {
+      var d = JSON.parse(localStorage.getItem(FILTERS_KEY) || "null");
+      if (d && typeof d === "object" && d.email === ME.email) return d;
+    } catch (e) {}
+    return {};
+  }
+  function rememberFilters(kind, draft) {
+    var d = readFilters();
+    d.email = ME.email;
+    d[kind] = draft;
+    try { localStorage.setItem(FILTERS_KEY, JSON.stringify(d)); } catch (e) {}
+  }
+  function draftPage(d) { return Math.max(1, Math.floor(Number(d.page)) || 1); }
+  function draftAdvanced(c) {
+    return c && Array.isArray(c.groups) && c.groups.length ? c : null;
+  }
+  function rememberCompanies(dirty) {
+    var snap = dirty ? snapshot() : null;
+    if (snap) delete snap.segment_ids;  // pueden ser 20.000 ids y ya están en la vista
+    rememberFilters("company", { view: state.view, page: state.page, page_size: state.pageSize,
+      dummy: $("prFDummy").value, changes: snap });
+  }
+  /* Repone lo recordado sobre la vista ya aplicada (después de calcular `baseline`). */
+  function restoreCompanies(d) {
+    var ch = d.changes;
+    if (ch) {
+      setFilterInputs(ch.filters);
+      state.advanced = draftAdvanced(ch.advanced);
+      state.sort = ch.sort || "created_desc";
+      if (!isSys(state.view) && Array.isArray(ch.columns)) visibleCols = normalizeCols(ch.columns);
+    }
+    if (ME.sees_dummies && d.dummy) {
+      $("prFDummy").value = d.dummy;
+      if (!$("prFDummy").value) $("prFDummy").value = "exclude";
+    }
+    // En una vista guardada el tamaño es parte de ella: sólo si se cambió sin guardar.
+    if (isSys(state.view) || ch) {
+      $("prPageSize").value = String(d.page_size);
+      if (!$("prPageSize").value) $("prPageSize").value = String(state.pageSize);
+      state.pageSize = Number($("prPageSize").value);
+    }
+    state.page = draftPage(d);
+  }
+
   /* Lo que se compara contra lo guardado. En una fija no cuentan columnas ni tamaño de
      página: esas ya se recuerdan en el navegador, como siempre. */
   function snapshot() {
@@ -2681,7 +2747,8 @@
     else if (kind === "outbound") { if (window.ProspectingPanels) window.ProspectingPanels.showOutbound(); }
   }
 
-  function applyTab(key) {
+  /* `draft` (sólo al arrancar) = lo que quedó puesto la última vez (ver «Filtros que quedan puestos»). */
+  function applyTab(key, draft) {
     var v = viewOf(key);
     if (!isSys(key) && !v) key = VIEWS.tabs[0] || "sys:all";
     v = viewOf(key);
@@ -2700,6 +2767,7 @@
     selected = {};
     selAll = null;
     baseline = canon(snapshot());
+    if (draft && draft.view === key) restoreCompanies(draft);
     renderSegNote($("prSegNote"), segmentOf(key), "empresas");
     renderTabs();
     renderHead();
@@ -2754,7 +2822,9 @@
   function renderViewBar() {
     var bar = $("prViewBar");
     if (!bar) return;
-    if (!isDirty()) { bar.hidden = true; bar.innerHTML = ""; return; }
+    var dirty = isDirty();
+    rememberCompanies(dirty);
+    if (!dirty) { bar.hidden = true; bar.innerHTML = ""; return; }
     var v = viewOf(state.view);
     bar.hidden = false;
     bar.innerHTML = v && v.mine
@@ -3310,10 +3380,11 @@
         var saved = null;
         try { saved = localStorage.getItem(ACTIVE_KEY); } catch (e) {}
         var tabs = VIEWS.tabs;
-        applyTab(tabs.indexOf(saved) !== -1 ? saved : (tabs[0] || "sys:all"));
+        var last = readFilters();  // antes de applyTab / applyCtView, que lo vuelven a escribir
+        applyTab(tabs.indexOf(saved) !== -1 ? saved : (tabs[0] || "sys:all"), last.company);
         var ctSaved = null;
         try { ctSaved = Number(localStorage.getItem(CT_VIEW_KEY)) || null; } catch (e) {}
-        applyCtView(ctSaved);
+        applyCtView(ctSaved, last.contact);
         var secSaved = null;
         try { secSaved = localStorage.getItem(SECTION_KEY); } catch (e) {}
         showSection("table");
