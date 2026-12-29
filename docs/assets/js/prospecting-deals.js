@@ -495,7 +495,9 @@
      Popup de obligatorios (al pasar de etapa)
      ================================================================= */
   /* «Propiedades dependientes» (el popup de HubSpot al cambiar de etapa). `form` = respuesta
-     de /stage-form: {fields: [{key, label, type, options, required, value, prefilled}]}.
+     de /stage-form: {fields: [{key, label, type, options, required, required_if?, value, prefilled}]}.
+     `required_if` = {field, value}: obligatorio sólo mientras ese otro campo vale eso (Closed Lost
+     por Timing → Follow Up Date); el server frena igual.
      Sin campos no hay popup. Resuelve con los valores ({} si no había nada que pedir) o null. */
   function formPopup(form, stageKey, pipeline, msg) {
     var fields = (form && form.fields) || [];
@@ -512,7 +514,7 @@
           var v = f.value;
           if (f.type === "date" && v) v = String(v).slice(0, 10);
           return '<label class="pc-field' + (f.required ? " is-required" : "") + '"><span class="pr-filter__label pd-req__label">' + esc(f.label) +
-            (f.required ? ' <span class="pc-req">*</span>' : "") +
+            (f.required || f.required_if ? ' <span class="pc-req"' + (f.required ? "" : " hidden") + ">*</span>" : "") +
             (f.prefilled ? ' <span class="pd-req__pre" title="Tomado de la empresa / el contacto">prellenado</span>' : "") + "</span>" +
             C().fieldControl(f, v) + "</label>";
         }).join("") + "</div>" +
@@ -522,6 +524,24 @@
       document.body.appendChild(box);
       var req = {};
       fields.forEach(function (f) { req[f.key] = f.required; });
+      var syncRequired = function () {
+        fields.forEach(function (f) {
+          if (f.required || !f.required_if) return;
+          var by = box.querySelector('[data-k="' + f.required_if.field + '"]');
+          var el = box.querySelector('[data-k="' + f.key + '"]');
+          if (!by || !el) return;
+          var on = C().readFieldValue(by) === f.required_if.value, row = el.closest(".pc-field");
+          req[f.key] = on;
+          row.classList.toggle("is-required", on);
+          if (!on) row.classList.remove("is-missing");
+          row.querySelector(".pc-req").hidden = !on;
+        });
+      };
+      syncRequired();
+      box.addEventListener("change", function () {
+        box.querySelector("#pdReqMsg").textContent = "";  // el «Falta: …» de antes puede ya no valer
+        syncRequired();
+      });
       box.addEventListener("click", function (e) {
         var chip = e.target.closest(".pr-wf-chip");
         if (chip && chip.closest("[data-k]")) {

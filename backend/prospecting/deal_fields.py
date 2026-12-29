@@ -191,7 +191,13 @@ STAGE_FORMS = {
     # Lo que HubSpot exige al pasar a Closed Lost (lo empuja hoy el hub desde Opportunities:
     # utils/hubspot_push.build_closed_lost_payload). En el tablero sólo se usa para un negocio
     # SIN oportunidad; con oportunidad se cierra en Opportunities.
-    "closed_lost": [("closed_lost_date", True), ("lost_reason", True), ("lost_reason_detail", False)],
+    "closed_lost": [("closed_lost_date", True), ("lost_reason", True), ("follow_up_date", False),
+                    ("lost_reason_detail", False)],
+}
+# Obligatorios sólo si otro campo del popup vale X: etapa → [(campo, campo que decide, valor)].
+# Perdido por Timing = hay que saber cuándo volver a contactarlo (owner, 2026-12-29).
+REQUIRED_IF = {
+    "closed_lost": [("follow_up_date", "lost_reason", "Timing")],
 }
 
 # Etapas que, si el negocio ya tiene oportunidad del hub, se mueven SOLO desde Opportunities:
@@ -239,12 +245,19 @@ DEFAULT_STAGES = [
 ]
 
 
+def _reason_key(key: str, stage_key: str, before_sql: bool) -> str:
+    """Perdido antes de SQL (en Intro Call): el motivo es el de MQL, como en HubSpot."""
+    return "mql_lost_reason" if key == "lost_reason" and stage_key == "closed_lost" and before_sql else key
+
+
 def _form_rows(stage_key: str, before_sql: bool = False) -> list[tuple]:
-    rows = STAGE_FORMS.get(stage_key, [])
-    # Perdido antes de SQL (en Intro Call): el motivo es el de MQL, como en HubSpot.
-    if stage_key == "closed_lost" and before_sql:
-        rows = [("mql_lost_reason", r) if k == "lost_reason" else (k, r) for k, r in rows]
-    return rows
+    return [(_reason_key(k, stage_key, before_sql), r) for k, r in STAGE_FORMS.get(stage_key, [])]
+
+
+def required_if(stage_key: str, before_sql: bool = False) -> dict:
+    """{campo: {"field", "value"}}: obligatorio sólo cuando `field` vale `value` (REQUIRED_IF)."""
+    return {k: {"field": _reason_key(by, stage_key, before_sql), "value": v}
+            for k, by, v in REQUIRED_IF.get(stage_key, [])}
 
 
 def form_for(stage_key: str, before_sql: bool = False) -> list[dict]:

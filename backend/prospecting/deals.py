@@ -40,6 +40,7 @@ from prospecting.deal_fields import (
     STAGE_RANK,
     form_for,
     required_for,
+    required_if,
 )
 
 BOARD_PER_STAGE = 50
@@ -580,7 +581,11 @@ def lost_before_sql(deal: dict) -> bool:
 
 
 def missing_for(deal: dict, stage_key: str) -> list[str]:
-    return [k for k in required_for(stage_key, before_sql=lost_before_sql(deal)) if deal.get(k) in (None, "", [])]
+    before_sql = lost_before_sql(deal)
+    keys = required_for(stage_key, before_sql=before_sql)
+    keys += [k for k, c in required_if(stage_key, before_sql).items()
+             if k not in keys and deal.get(c["field"]) == c["value"]]
+    return [k for k in keys if deal.get(k) in (None, "", [])]
 
 
 # Lead Life (Deal) por etapa (decisión de la owner, 2026-11-06). Etapas de HubSpot sin rank
@@ -805,6 +810,7 @@ def stage_form(cur, stage_key: str, deal: dict | None = None, company_id=None, c
     form = []
     before_sql = lost_before_sql(deal)
     req = set(required_for(stage_key, before_sql=before_sql))
+    cond = required_if(stage_key, before_sql)
     keys = [x["key"] for x in form_for(stage_key, before_sql=before_sql)]
     # Role to hire / Model (sin eso no hay oportunidad) sólo se piden si faltan.
     keys += [k for k in req if k not in keys and deal.get(k) in (None, "", [])]
@@ -816,7 +822,8 @@ def stage_form(cur, stage_key: str, deal: dict | None = None, company_id=None, c
         if v in (None, "", []):
             v = _prefill_value(f, company, contact)
             pre = v is not None
-        form.append({**f, "required": k in req, "value": v, "prefilled": pre})
+        form.append({**f, "required": k in req, "value": v, "prefilled": pre,
+                     **({"required_if": cond[k]} if k in cond else {})})
     return {"stage_key": stage_key, "fields": form}
 
 
