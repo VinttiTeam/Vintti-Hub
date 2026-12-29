@@ -39,6 +39,9 @@ Reglas:
   `hubspot_deal_id` (si no tenía): si no, el sync de oportunidades crearía otra.
 - Huella (`hubspot_push_hash`): sólo se mira un negocio cuyo lado del Hub cambió desde el último
   envío. Efecto externo primero, sello después, commit por negocio.
+- **Un campo que HubSpot rechaza no frena al resto** (2026-12-29, `_write_tolerant`): se saca
+  ése, viaja lo demás y sale en `campos_rechazados`. La huella no se sella: se reintenta (y se
+  sigue avisando) en cada corrida hasta que se corrija en el Hub.
 - Apagado por defecto: sin `HUBSPOT_DEAL_PUSH_ENABLED=true` siempre corre en seco.
 
 Lo usan `POST /prospecting/hubspot/deals/push` y `scripts/push_deals_to_hubspot.py`.
@@ -49,6 +52,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -85,7 +89,50 @@ SAMPLE_MAX = 60
 DEAL_TO_CONTACT = 3
 DEAL_TO_COMPANY_PRIMARY = 5
 
+# Grabaciones: en el Hub son texto, en HubSpot son URL y sin protocolo rechaza el negocio
+# entero (Orvera AI, dic-2026: ni la SQL Date ni la etapa pasaron).
+RECORDING_KEYS = {"intro_call_recording", "deep_dive_recording"}
+_LINK_NO_PROTOCOL = re.compile(r"^[\w-]+(\.[\w-]+)+(:\d+)?/\S*$")
+# Sin éstas el envío no tiene sentido o queda mal (closedate: HubSpot estamparía hoy al cerrar).
+_NEVER_DROP = {"dealstage", "pipeline", "dealname", "closedate"}
+
 _SCHEMA_READY = False
+
+
+def _with_protocol(value):
+    """«fathom.video/x» → «https://fathom.video/x». Lo que no parece un link queda igual."""
+    text = str(value or "").strip()
+    return "https://" + text if _LINK_NO_PROTOCOL.match(text) else value
+
+
+def _invalid_props(exc) -> dict:
+    """{propiedad: motivo} de un 400 «Property values were not valid: [...]»; {} si es otro error."""
+    s = str(exc)
+    try:
+        msg = json.loads(s[s.index("{"):]).get("message") or ""
+        items = json.loads(msg[msg.index("["):]) if msg.startswith("Property values were not valid") else []
+        return {str(i["name"]): str(i.get("message") or i.get("error") or "inválido")[:200]
+                for i in items if isinstance(i, dict) and i.get("name")}
+    except (ValueError, AttributeError, TypeError):
+        return {}
+
+
+def _write_tolerant(write, payload: dict) -> tuple:
+    """`write(payload)` sacando lo que HubSpot rechaza por inválido. -> (resultado, {prop: motivo}).
+
+    Un 400 de validación no escribe nada, así que repetir es seguro. Cada vuelta saca al menos
+    una propiedad; cualquier otro error, o uno en `_NEVER_DROP`, se levanta como siempre."""
+    dropped: dict = {}
+    while True:
+        try:
+            return write(payload), dropped
+        except HubSpotError as exc:
+            bad = {k: v for k, v in _invalid_props(exc).items() if k in payload}
+            if not bad or _NEVER_DROP & set(bad):
+                raise
+            dropped.update(bad)
+            for k in bad:
+                payload.pop(k)
 
 
 def _sql_date_hub_wins(d: dict) -> bool:
@@ -269,7 +316,7 @@ def push(conn, client: HubSpotClient | None = None, *, dry_run: bool = True, dea
     client = client or HubSpotClient()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     stats, rejected = Counter(), Counter()
-    sample, errors = [], []
+    sample, errors, refused = [], [], []
     try:
         if not dry_run:
             _ensure_columns(cur)
@@ -387,7 +434,7 @@ def push(conn, client: HubSpotClient | None = None, *, dry_run: bool = True, dea
                     why_not[k] = why
                     rejected[f"{k}: {why}"] += 1
                 else:
-                    payload[prop] = val
+                    payload[prop] = _with_protocol(val) if k in RECORDING_KEYS else val
                     sent.append(k)
             if why_stage:
                 stats[f"etapa: {why_stage}"] += 1
@@ -424,6 +471,7 @@ def push(conn, client: HubSpotClient | None = None, *, dry_run: bool = True, dea
             if dry_run:
                 continue
 
+            dropped = {}
             try:
                 if rec is None:
                     payload.setdefault("pipeline", r["_hs_pipeline"])
@@ -435,15 +483,19 @@ def push(conn, client: HubSpotClient | None = None, *, dry_run: bool = True, dea
                         assocs.append({"to": {"id": r["_hs_company"]},
                                        "types": [{"associationCategory": "HUBSPOT_DEFINED",
                                                   "associationTypeId": DEAL_TO_COMPANY_PRIMARY}]})
-                    hid = client.create_deal(payload, assocs)
+                    hid, dropped = _write_tolerant(lambda p: client.create_deal(p, assocs), payload)
                     bound[hid] = r["id"]
                 else:
                     if payload:
-                        client.update_deal(hid, payload)
+                        _, dropped = _write_tolerant(lambda p: client.update_deal(hid, p), payload)
+                    if dropped:
+                        _refuse(refused, stats, r, dropped)
                     if new_ct:
                         client.associate_default("deals", "contacts", [(hid, c) for c in new_ct])
                     if new_co:
                         client.associate_default("deals", "companies", [(hid, new_co)])
+                if rec is None and dropped:
+                    _refuse(refused, stats, r, dropped)
             except HubSpotError as exc:
                 if _is_scope_error(exc):
                     stats["sin_scope"] += 1
@@ -472,8 +524,10 @@ def push(conn, client: HubSpotClient | None = None, *, dry_run: bool = True, dea
                 # Algo frenado por «espera al sync» no sella la huella: si no, el negocio no se
                 # vuelve a mirar hasta que cambie en el Hub (el sync puede no cambiar nada si
                 # decide no mover la etapa).
-                if waiting:
+                # Lo mismo con un campo que HubSpot rechazó: sellarlo escondería el aviso.
+                if waiting or dropped:
                     done = None
+                sent = [k for k in sent if mapping.fields[k][0] not in dropped]
                 # La foto pasa a ser lo que se acaba de escribir (ver hubspot_contacts_push).
                 sent_seen = {k: hs_deals._enc(r.get(k)) for k in sent}
                 if stage_id:
@@ -505,8 +559,14 @@ def push(conn, client: HubSpotClient | None = None, *, dry_run: bool = True, dea
         "resumen": dict(stats),
         "rechazados": dict(rejected.most_common(30)),
         "errores": errors[:50],
+        "campos_rechazados": refused[:50],
         "muestra": sample,
     }
+
+
+def _refuse(refused: list, stats: Counter, r: dict, dropped: dict) -> None:
+    stats["con campos que HubSpot rechazó"] += 1
+    refused.append({"negocio": r["id"], "nombre": r.get("name"), "campos": dropped})
 
 
 def _sample(sample: list, line: dict, **extra) -> None:

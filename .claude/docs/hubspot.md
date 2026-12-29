@@ -777,6 +777,11 @@ del de contactos), **prendido el 2026-12-02**. Doble llave:
   negocio del Hub → `revisar` (duplicado del Hub, no se crea otro). Crea con asociaciones a
   contactos (typeId 3) y empresa Primary (5) en el mismo POST. Graba `hubspot_deal_id` en el
   negocio y, si la opp no tenía, en `opportunity` (si no, el sync de opps crearía otra).
+- **Campo rechazado ≠ negocio trabado (2026-12-29, caso Orvera AI)**: si HubSpot dice «Property values
+  were not valid», `_write_tolerant` saca esos campos, manda el resto y los lista en
+  `campos_rechazados` del resumen de la cadena; sin sellar la huella, se reintenta hasta corregirlo en
+  el Hub. `dealstage`, `pipeline`, `dealname` y `closedate` nunca se sacan (ahí sigue siendo error).
+  Las grabaciones (texto en el Hub, URL en HubSpot) viajan con `https://` si les falta.
 - Asociaciones: agrega contactos que faltan y la empresa si no tiene ninguna. Nunca borra.
 - No viajan negocios con algún contacto @vintti.com (p. ej. 536 «vintti», de prueba).
 - Primer chequeo en seco (2026-12-02): 593 negocios; 264 sin cambios, 310 a actualizar, 11 a crear,
