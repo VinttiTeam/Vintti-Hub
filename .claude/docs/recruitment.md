@@ -326,3 +326,10 @@ Las 11 opps afectadas se restauraron con `backend/scripts/restore_nda_dates_stop
 El valor tipeado no se guardaba en ningún lado: se usó el día (hora ARG) del primer
 `saveSourcingDate` en `tracks`, que puede diferir unos días del real. `tracks` arranca en
 feb-2026, así que si aparece una opp más vieja sin fecha no hay de dónde sacarla.
+
+## Hiring Location (2026-12-29)
+
+Dropdown en Overview → Details de `docs/opportunity-detail.html`: `USA Remote`, `USA Onsite`,
+`LATAM` o vacío (NULL). Se guarda en `opportunity.hiring_location` (autocreada en el primer PATCH).
+Los valores están en `HIRING_LOCATIONS` (`accounts_routes.py`) y en el `<select>`: si tocás uno,
+tocá el otro. No es `career_country` / `career_modality`, que son del Career Site. Sin sync a HubSpot.

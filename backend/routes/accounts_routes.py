@@ -55,6 +55,30 @@ from utils.opp_model_edits import mark_model_edited
 bp = Blueprint('accounts', __name__)
 
 
+# Donde tiene que estar la persona que se busca. Mismos valores que el <select>
+# #details-hiring-location de docs/opportunity-detail.html: si tocas uno, toca el otro.
+HIRING_LOCATIONS = ('USA Remote', 'USA Onsite', 'LATAM')
+_HIRING_LOCATION_READY = False
+
+
+def _ensure_hiring_location_column(cursor):
+    """Crea opportunity.hiring_location en el primer uso (sin ALTER si ya existe)."""
+    global _HIRING_LOCATION_READY
+    if _HIRING_LOCATION_READY:
+        return
+    cursor.execute(
+        """
+        SELECT 1 FROM information_schema.columns
+         WHERE table_name = 'opportunity' AND column_name = 'hiring_location'
+        """
+    )
+    if cursor.fetchone() is None:
+        # Sin marcar listo: si esta transaccion se deshace, el proximo PATCH reintenta.
+        cursor.execute("ALTER TABLE opportunity ADD COLUMN IF NOT EXISTS hiring_location TEXT")
+        return
+    _HIRING_LOCATION_READY = True
+
+
 def _ensure_opportunity_stage_date_columns(cursor):
     cursor.execute("ALTER TABLE opportunity ADD COLUMN IF NOT EXISTS deep_dive_date DATE")
     cursor.execute("ALTER TABLE opportunity ADD COLUMN IF NOT EXISTS nda_sent_date DATE")
@@ -1529,6 +1553,7 @@ def update_opportunity_fields(opportunity_id):
         'since_sourcing',
         'opp_position_name',
         'opp_model',
+        'hiring_location',
         'min_budget',
         'max_budget',
         'min_salary',
@@ -1583,6 +1608,11 @@ def update_opportunity_fields(opportunity_id):
         if key in data and isinstance(data[key], str):
             data[key] = clean_job_description_html(data[key])
 
+    if 'hiring_location' in data:
+        data['hiring_location'] = data['hiring_location'] or None
+        if data['hiring_location'] not in (None,) + HIRING_LOCATIONS:
+            return jsonify({'error': 'Invalid hiring_location', 'field': 'hiring_location'}), 400
+
     # 👉 Campos que deben guardarse como DATE puro (sin hora)
     DATE_FIELDS = {
         'opp_close_date',
@@ -1611,6 +1641,9 @@ def update_opportunity_fields(opportunity_id):
         conn = get_connection()
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                if "hiring_location" in data:
+                    _ensure_hiring_location_column(cursor)
+
                 previous_model = None
                 if "opp_model" in data:
                     cursor.execute(

@@ -2231,6 +2231,10 @@ document.getElementById('details-model').addEventListener('change', async (e) =>
   updateJobDescriptionSummary();
   logOpportunityDetailTrack('opp-details-dropdown-model');
 });
+
+document.getElementById('details-hiring-location').addEventListener('change', (e) =>
+  updateOpportunityField('hiring_location', e.target.value));
+
 // AI Assistant logic
 const AI_API_BASE =
   (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
@@ -3700,6 +3704,7 @@ async function loadOpportunityData() {
     document.getElementById('details-opportunity-name').value = data.opp_position_name || '';
     document.getElementById('details-account-name').value = data.account_name || '';
     MODEL.setUI(data.opp_model);
+    document.getElementById('details-hiring-location').value = data.hiring_location || '';
     _applyFeeVisibilityFromData(data);
     // JOB DESCRIPTION
     const originalJobDescription = data.hr_job_description || '';
