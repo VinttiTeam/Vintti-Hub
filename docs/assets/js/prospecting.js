@@ -88,6 +88,13 @@
     if (p.length !== 3) return esc(iso);
     return Number(p[2]) + " " + MONTHS[Number(p[1]) - 1] + " " + p[0];
   }
+  /* Día en hora argentina de una fecha-hora (created_at): cortar el ISO da el día UTC, y lo creado
+     de noche mostraba el día siguiente. */
+  function fmtDayAr(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d)) return fmtDate(iso);
+    return fmtDate(d.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }));
+  }
   function fmtDateTime(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -261,6 +268,8 @@
           (r.contact_incomplete ? '<button type="button" class="pr-incomplete" data-complete="' + r.id + '" title="Le falta un contacto con los datos obligatorios">' +
             '<i class="fa-solid fa-circle-exclamation"></i> Contacto incompleto</button>' : "");
       } },
+    // La pone el Hub al crear (o la de HubSpot si se importó de ahí). Sólo lectura.
+    { key: "created_at", label: "Fecha de creación", render: function (r) { return fmtDayAr(r.created_at); } },
     { key: "contacts_count", label: "Contactos", num: true, render: function (r) { return cellText(r.contacts_count); } },
     { key: "keywords", label: "Keywords of the company", render: function (r) { return cellLong(r.keywords); } },
     { key: "technologies", label: "Technologies", render: function (r) { return cellLong(r.technologies); } },
@@ -1415,6 +1424,7 @@
       : '<span class="pr-note">Sin empresa</span>';
     if (key === "lead_life") return v ? '<span class="pr-wf-stat">' + esc(v) + "</span>" : "—";
     if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "—";
+    if (key === "created_at") return fmtDayAr(v);
     if (f.type === "owner" || f.type === "user") return cellText(ownerName(v) || v);
     if (f.type === "datetime") return esc(window.ProspectingContacts.fmtLocal(v));
     if (f.type === "date") return fmtDate(v);

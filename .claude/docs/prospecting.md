@@ -271,6 +271,12 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   En la ficha del contacto va primera en la primera sección (`createdField()` en
   `prospecting-contacts.js`, sin `data-k`: no se guarda ni cuenta en «n de m»); la encuentra el buscador
   de propiedades con «fecha», «creación», «created» o «create date».
+- **Fecha de creación de la empresa (visible desde 2026-12-29)**: `prospect_companies.created_at` = la de
+  HubSpot en las importadas, el alta en el Hub en el resto. Ya estaba en `FIELDS` (filtros, workflows,
+  CSV); se sumó como columna de la tabla (`COLUMNS`, apagada por defecto) y como primer campo, sólo
+  lectura, de «Propiedades» en la ficha y la vista rápida (`companyPropsHtml()`). Las columnas de creación
+  de empresas y contactos muestran el día en hora argentina (`fmtDayAr()`). No está en Configuración →
+  Propiedades a propósito (`editor_list()` la saltea).
 - **Sync de contactos/empresas trabado (arreglado 2026-11-24)**: el 17-nov HubSpot modificó ~58.600
   empresas a la vez; el sync volvía 10 min atrás (`OVERLAP`) en cada corrida, releía las mismas 2.000 y la
   marca no pasaba nunca. Ahora una corrida que quedó `partial`/`running` sigue desde la marca exacta

@@ -95,7 +95,7 @@
     // Las editables (Lead Source y las de Configuración → Propiedades) van en su propia tarjeta.
     var propsHtml = C.companyPropsHtml(c, function (id, key) { return hist("company", id, key); });
     var clay = companyFields().filter(function (f) {
-      return !f.hidden && !f.editable && ["name"].indexOf(f.key) === -1;
+      return !f.hidden && !f.editable && ["name", "created_at"].indexOf(f.key) === -1;
     });
     return '<div class="pr-co-card">' +
         '<a class="pr-co-back" href="prospecting.html"><i class="fa-solid fa-chevron-left"></i> Business Dev</a>' +
@@ -137,6 +137,7 @@
     var val;
     if (v == null || v === "") val = "—";
     else if (f.type === "url") val = '<a href="' + esc(extUrl(v)) + '" target="_blank" rel="noopener">' + esc(v) + "</a>";
+    else if (f.key === "created_at") val = esc(C.fmtLocal(v));  // fecha-hora: en hora argentina
     else if (f.type === "date") val = P.fmtDate(v);
     else val = esc(v);
     return "<dt>" + esc(f.label) + (id ? hist("company", id, f.key) : "") + "</dt><dd>" + val + "</dd>";

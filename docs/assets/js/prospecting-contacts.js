@@ -1039,8 +1039,9 @@
   }
   function companyPropsHtml(c, histBtn) {
     var fs = companyPropFields();
-    if (!fs.length) return "";
-    return '<div class="pr-grid" data-co-props>' + fs.map(function (f) {
+    // «Fecha de creación» (2026-12-29): sólo lectura, sin data-k (companyPropsPatch no la manda).
+    return '<div class="pr-grid" data-co-props><label class="pr-filter"><span class="pr-filter__label">Fecha de creación</span>' +
+      '<input type="text" class="pr-filter__input" value="' + esc(c.created_at ? fmtLocal(c.created_at) : "—") + '" disabled></label>' + fs.map(function (f) {
       var v = c[f.key];
       if (f.type === "date" && v) v = String(v).slice(0, 10);
       return '<label class="pr-filter' + (f.type === "longtext" || f.type === "multi" ? " pr-filter--full" : "") + '"' +
