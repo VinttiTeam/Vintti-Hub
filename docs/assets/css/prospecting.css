@@ -453,6 +453,46 @@
 .pr-filters .pr-btn { height: 38px; }
 .pr-filters__actions { display: flex; gap: 10px; align-items: flex-end; margin-left: auto; }
 
+/* Barras de Empresas y Contactos en una fila (2026-12-29): filtros sin título arriba, lo demás en menús. */
+.pr-filters--bar { align-items: center; gap: 10px; padding: 14px 18px; flex-wrap: nowrap; }
+.pr-filters--bar > .pr-filter__input { flex: 0 1 150px; width: auto; min-width: 112px; text-overflow: ellipsis; }
+.pr-filters--bar > .pr-filter__input--search { flex: 1 1 200px; min-width: 150px; max-width: 340px; }
+.pr-page .pr-filters--bar > select.is-set,
+.pr-filters--bar .pr-btn.is-set {
+  border-color: rgba(108, 56, 255, .45);
+  background-color: color-mix(in srgb, var(--pr-violet) 6%, #fff);
+  color: #4a1fd1;
+  font-weight: 600;
+}
+.pr-filters--bar .pr-btn { white-space: nowrap; }
+.pr-btn--icon { position: relative; width: 38px; padding: 0; justify-content: center; }
+.pr-bar__badge {
+  min-width: 18px; padding: 1px 6px; border-radius: 999px; box-sizing: border-box;
+  background: var(--pr-violet); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.pr-pop__item .pr-bar__badge { margin-left: auto; background: color-mix(in srgb, var(--pr-violet) 12%, #fff); color: #4a1fd1; }
+.pr-bar__dot {
+  position: absolute; top: 7px; right: 7px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--pr-mag); box-shadow: 0 0 0 2px #fff;
+}
+.pr-bar__clear {
+  appearance: none; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--pr-ink-3); padding: 8px 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+.pr-bar__clear:hover { color: var(--pr-violet); }
+.pr-bar__clear:focus-visible { outline: 3px solid rgba(108, 56, 255, .25); border-radius: 8px; }
+.pr-filters--bar [hidden] { display: none; }
+/* Con poco ancho «Columns» queda sólo con el ícono; más angosto todavía, la barra baja de línea. */
+@media (max-width: 1500px) {
+  #prColsBtn, #prCtColsBtn { width: 38px; padding: 0; justify-content: center; }
+  #prColsBtn span, #prCtColsBtn span { display: none; }
+}
+@media (max-width: 1340px) { .pr-filters--bar { flex-wrap: wrap; } }
+@media (max-width: 720px) {
+  .pr-filters--bar > .pr-filter__input { flex: 1 1 calc(50% - 6px); min-width: 0; max-width: none; }
+  .pr-filters--bar > .pr-filter__input--search { flex-basis: 100%; }
+}
+
 /* ---------- Selects de la tabla: pill limpio, chevron al pasar ---------- */
 .pr-page .pr-cell-select {
   -webkit-appearance: none;
@@ -549,6 +589,15 @@
   color: var(--pr-ink-3);
 }
 .pr-cols__foot { padding: 8px 4px 2px; }
+.pr-bar__menu { left: 0; right: auto; width: 320px; max-width: calc(100vw - 48px); padding: 14px; gap: 14px; }
+.pr-bar__acts { width: 220px; }
+.pr-bar__dates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.pr-bar__dates > .pr-filter__label { grid-column: 1 / -1; }
+.pr-bar__dates label { display: grid; gap: 4px; font-size: 12px; color: var(--pr-ink-3); min-width: 0; }
+.pr-bar__field { display: grid; gap: 6px; }
+.pr-bar__menu .pr-check { margin: 0 -8px; }
+.pr-bar__adv { margin: 0 -8px -6px; width: calc(100% + 16px); font-weight: 600; }
+.pr-bar__menu .pr-bar__dates .pr-filter__input { padding: 0 8px; }
 .pr-cols__foot .pr-btn { flex: 1; justify-content: center; padding: 7px 10px; }
 
 /* =====================================================================

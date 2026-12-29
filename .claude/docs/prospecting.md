@@ -152,7 +152,7 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   la fusión hizo cumplir; lo que ya cumplía antes y esperaba al cron no se toca. Las inscripciones
   existentes se mueven y siguen; una meta/desinscripción que el que queda pase a cumplir la cierra
   el próximo tick.
-  **Lista general «Duplicados»** (botón en la barra de Contactos, con la cantidad de grupos; mismo
+  **Lista general «Duplicados»** (menú «⋯» de la barra de Contactos, con la cantidad de grupos; mismo
   permiso): `store.duplicate_groups()` — mismo nombre y apellido normalizados + (misma empresa, o uno
   sin empresa, o mismo dominio de mail no gratuito), agrupados con union-find, primero los que tienen
   negocios; `GET /contacts/duplicates`. «Revisar fusión» abre la misma vista previa
@@ -488,6 +488,13 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   pero tiene empresas o contactos a su nombre (Victoria, Abril…). Va en `options().former_owners` y en
   `Ctx.filter_owners`: se puede FILTRAR por ellos (condiciones y ramas, «· ya no es BDR» en el chip),
   nunca asignarlos (acciones y desplegables de owner siguen con `list_bdrs`).
+- **Barra de Empresas en una fila (2026-12-29)**: a la vista buscador, Owner, Status y Week (sin título:
+  el «todos» dice qué es), «Columns» y «Nueva empresa». En **«More filters»**: Start Date, Contacto
+  incompleto, Dummy data y Advanced filters, con la cantidad puesta en el botón. En **«⋯»**: Importar CSV y
+  Duplicados (punto magenta si hay). «Clear» sale sólo con algo puesto. `syncFilterBar()` /
+  `closeBarMenus()` en `prospecting.js`; un filtro nuevo se suma a `syncFilterBar()`.
+  **Contactos** usa la misma barra (`syncCtFilterBar()`): buscador, Owner, Lead Life, Company y Advanced filters
+  a la vista; Duplicados en «⋯», que sólo ve quien puede eliminar.
 - **Alta manual de empresas (2026-11-06)**: botón «Nueva empresa» (sección Empresas) y «Crear
   empresa "…"» al final del buscador de empresa del panel del contacto (queda asociada al guardar).
   Un solo modal, `ProspectingContacts.newCompanyModal()`. `POST /prospecting/companies` →

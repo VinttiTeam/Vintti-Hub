@@ -160,9 +160,10 @@
   function fillFilters() {
     // Sin «Me»: para eso está la pestaña My companies (SYS_OVERRIDES sigue usando __me__).
     var owners = [{ value: "__none__", label: "No owner" }].concat(ownerOptions());
-    $("prFOwner").innerHTML = optionsHtml(owners, "", "All");
-    $("prFWeek").innerHTML = optionsHtml([{ value: "__none__", label: "No week" }].concat(OPTS.weeks), "", "All");
-    $("prFStatus").innerHTML = optionsHtml([{ value: "__none__", label: "No status" }].concat(OPTS.statuses), "", "All");
+    // Sin título arriba (barra de una fila): el «todos» dice de qué es cada filtro.
+    $("prFOwner").innerHTML = optionsHtml(owners, "", "All owners");
+    $("prFWeek").innerHTML = optionsHtml([{ value: "__none__", label: "No week" }].concat(OPTS.weeks), "", "All weeks");
+    $("prFStatus").innerHTML = optionsHtml([{ value: "__none__", label: "No status" }].concat(OPTS.statuses), "", "All statuses");
   }
 
   function currentFilters() {
@@ -196,8 +197,43 @@
 
   /* ---------- Tabla ---------- */
   var loadSeq = 0;
+  /* Barra de Empresas: qué filtros están puestos. Los de adentro de «More filters» se cuentan en
+     el botón, así nunca hay un filtro activo sin que se note; «Clear» sale sólo si hay algo. */
+  function syncFilterBar() {
+    var on = function (id) { return !!$(id).value.trim(); };
+    ["prFOwner", "prFStatus", "prFWeek"].forEach(function (id) { $(id).classList.toggle("is-set", on(id)); });
+    var own = (on("prFStartFrom") || on("prFStartTo") ? 1 : 0) + ($("prFIncomplete").checked ? 1 : 0) +
+      ruleCount(state.advanced);
+    var n = own + (ME.sees_dummies && $("prFDummy").value !== "exclude" ? 1 : 0);  // Clear no toca Dummy data
+    $("prMoreCount").textContent = n;
+    $("prMoreCount").hidden = !n;
+    $("prMoreBtn").classList.toggle("is-set", n > 0);
+    $("prClear").hidden = !(own || ["prFQ", "prFOwner", "prFStatus", "prFWeek"].some(on));
+  }
+  // Lo mismo para la barra de Contactos.
+  function syncCtFilterBar() {
+    var n = ruleCount(ctAdvanced), any = n > 0 || !!$("prCtQ").value.trim();
+    ["prCtOwner", "prCtLead", "prCtCompany"].forEach(function (id) {
+      var on = !!$(id).value;
+      any = any || on;
+      $(id).classList.toggle("is-set", on);
+    });
+    $("prCtAdvCount").textContent = n || "";
+    $("prCtAdvCount").hidden = !n;
+    $("prCtAdvBtn").classList.toggle("is-set", n > 0);
+    $("prCtClear").hidden = !any;
+  }
+  function closeBarMenus(except) {
+    document.querySelectorAll(".pr-filters--bar [data-bar-menu]").forEach(function (b) {
+      if (b === except) return;
+      $(b.getAttribute("data-bar-menu")).hidden = true;
+      b.setAttribute("aria-expanded", "false");
+    });
+  }
+
   function load() {
     var seq = ++loadSeq;
+    syncFilterBar();
     // Otros filtros u otra página = otra lista: la selección (y «todas las del filtro») se suelta.
     var key = qs(currentFilters());
     if (key !== lastLoadKey) { selected = {}; selAll = null; lastLoadKey = key; }
@@ -416,7 +452,7 @@
       return "<th" + (sortable(c) ? ' data-sort="' + c.key + '" title="' + esc(tip) + '"' : "") + (cls ? ' class="' + cls + '"' : "") +
         (c.fixed ? "" : ' draggable="true" data-col-drag="' + c.key + '"') + ">" + esc(c.label) + arrow + "</th>";
     }).join("");
-    $("prColsCount").textContent = activeColumns().length + "/" + COLUMNS.length;
+    $("prColsBtn").title = "Columns · " + activeColumns().length + " of " + COLUMNS.length;
   }
 
   /* Arrastrar una columna desde el encabezado de la tabla y soltarla a la izquierda o a la
@@ -1646,8 +1682,7 @@
      modal de columnas y el popover para crear una vista. Todo se guarda con la vista. */
   function renderCtAdvSummary() {
     var n = ruleCount(ctAdvanced);
-    $("prCtAdvCount").textContent = n ? "(" + n + ")" : "";
-    $("prCtAdvBtn").classList.toggle("is-on", n > 0);
+    syncCtFilterBar();
     var box = $("prCtAdvSummary");
     if (!n || !window.ProspectingWorkflows) { box.hidden = true; box.innerHTML = ""; return; }
     box.hidden = false;
@@ -1753,6 +1788,7 @@
   function loadContacts() {
     var q = Object.assign(ctFilters(), { page: ctState.page, page_size: 25, sort: ctSort });
     renderCtViewBar();
+    syncCtFilterBar();
     var key = qs(q);
     if (key !== ctLastKey) { ctSelected = {}; ctSelAll = null; ctLastKey = key; }
     var cols = ctColumns(), span = cols.length + 1;
@@ -1777,10 +1813,10 @@
   function fillContactFilters() {
     var keep = { lead: $("prCtLead").value, owner: $("prCtOwner").value };
     var LEAD = (((OPTS.objects || {}).contact || {}).fields || []).filter(function (f) { return f.key === "lead_life"; })[0];
-    $("prCtLead").innerHTML = optionsHtml((LEAD && LEAD.options) || [], "", "All");
+    $("prCtLead").innerHTML = optionsHtml((LEAD && LEAD.options) || [], "", "All lead life");
     // Contact Owner = cualquier persona activa del Hub (2026-11-24), no sólo BDRs.
     var ctOwners = (OPTS.users || []).map(function (u) { return { value: u.email, label: u.name || u.email }; });
-    $("prCtOwner").innerHTML = optionsHtml([{ value: "__none__", label: "No owner" }].concat(ctOwners), "", "All");
+    $("prCtOwner").innerHTML = optionsHtml([{ value: "__none__", label: "No owner" }].concat(ctOwners), "", "All owners");
     $("prCtLead").value = keep.lead;
     $("prCtOwner").value = keep.owner;
   }
@@ -1788,6 +1824,13 @@
     ["prCtLead", "prCtOwner", "prCtCompany"].forEach(function (id) { $(id).addEventListener("change", function () { ctState.page = 1; loadContacts(); }); });
     var t = null;
     $("prCtQ").addEventListener("input", function () { clearTimeout(t); t = setTimeout(function () { ctState.page = 1; loadContacts(); }, 300); });
+    $("prCtClear").addEventListener("click", function () {
+      ["prCtQ", "prCtOwner", "prCtLead", "prCtCompany"].forEach(function (id) { $(id).value = ""; });
+      ctAdvanced = null;
+      ctState.page = 1;
+      renderCtAdvSummary();
+      loadContacts();
+    });
     $("prCtPrev").addEventListener("click", function () { if (ctState.page > 1) { ctState.page--; loadContacts(); } });
     $("prCtNext").addEventListener("click", function () { ctState.page++; loadContacts(); });
     $("prCtBody").addEventListener("change", function (e) {
@@ -1925,25 +1968,32 @@
       window.ProspectingContacts.open({ onSaved: function () { loadContacts(); } });
     });
     // Duplicados (2026-11-27): la lista general para revisar y fusionar. Mismo permiso que Eliminar.
-    $("prCtDups").hidden = !ME.can_delete;
+    $("prCtMoreWrap").hidden = !ME.can_delete;  // hoy «⋯» sólo tiene Duplicados
     if (ME.can_delete) refreshDupCount();
     $("prCtDups").addEventListener("click", function () {
       window.ProspectingContacts.openDuplicates({ onChanged: function () { loadContacts(); refreshDupCount(); } });
     });
   }
 
-  function showCoDupCount(n) { $("prCoDupsCount").textContent = n ? "(" + n + ")" : ""; }
+  function showCoDupCount(n) {
+    $("prCoDupsCount").textContent = n || "";
+    $("prCoDupsCount").hidden = $("prCoMoreDot").hidden = !n;
+    $("prCoMore").title = "Más acciones" + (n ? " · " + n + " duplicados" : "");
+  }
   function refreshCoDupCount() {
     api("/prospecting/companies/duplicates?count=1").then(function (r) {
       showCoDupCount(r.summary.decide + r.summary.auto);
-    }).catch(function () { $("prCoDupsCount").textContent = ""; });
+    }).catch(function () { showCoDupCount(0); });
   }
 
   function refreshDupCount() {
-    api("/prospecting/contacts/duplicates").then(function (r) {
-      var n = (r.groups || []).length;
-      $("prCtDupsCount").textContent = n ? "(" + n + ")" : "";
-    }).catch(function () { $("prCtDupsCount").textContent = ""; });
+    var show = function (n) {
+      $("prCtDupsCount").textContent = n || "";
+      $("prCtDupsCount").hidden = $("prCtMoreDot").hidden = !n;
+      $("prCtMore").title = "Más acciones" + (n ? " · " + n + " duplicados" : "");
+    };
+    api("/prospecting/contacts/duplicates").then(function (r) { show((r.groups || []).length); })
+      .catch(function () { show(0); });
   }
 
   /* ---------- Importar CSV (Empresas → «Importar CSV», 2026-11-25) ----------
@@ -2842,6 +2892,7 @@
     var n = ruleCount(state.advanced);
     $("prAdvCount").textContent = n ? "(" + n + ")" : "";
     $("prAdvBtn").classList.toggle("is-on", n > 0);
+    syncFilterBar();
     var box = $("prAdvSummary");
     if (!n || !window.ProspectingWorkflows) { box.hidden = true; box.innerHTML = ""; return; }
     box.hidden = false;
@@ -3218,16 +3269,34 @@
       e.stopPropagation();
       sortMenu(th, "company", companyFieldOf(th.getAttribute("data-sort")), state.sort);
     });
-    $("prColsBtn").addEventListener("click", function (e) {
-      e.stopPropagation();
-      var menu = $("prColsMenu");
-      menu.hidden = !menu.hidden;
-      $("prColsBtn").setAttribute("aria-expanded", String(!menu.hidden));
+    // Menús de la barra (More filters, Columns, ⋯): uno abierto por vez; afuera o Esc cierra.
+    document.querySelectorAll(".pr-filters--bar [data-bar-menu]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        closePop();
+        closeBarMenus(b);
+        var menu = $(b.getAttribute("data-bar-menu"));
+        menu.hidden = !menu.hidden;
+        b.setAttribute("aria-expanded", String(!menu.hidden));
+        // Que no se salga de la pantalla por ningún lado.
+        menu.style.transform = "";
+        var r = menu.getBoundingClientRect(), max = document.documentElement.clientWidth - 12;
+        var dx = r.right > max ? max - r.right : 0;
+        if (r.left + dx < 12) dx = 12 - r.left;
+        if (dx) menu.style.transform = "translateX(" + dx + "px)";
+      });
     });
     $("prColsMenu").addEventListener("click", function (e) { e.stopPropagation(); });
-    document.addEventListener("click", function () {
-      $("prColsMenu").hidden = true;
-      $("prColsBtn").setAttribute("aria-expanded", "false");
+    // En los otros dos, elegir una acción (Advanced filters, Importar, Duplicados) cierra el menú.
+    ["prMoreMenu", "prCoMoreMenu", "prCtMoreMenu"].forEach(function (id) {
+      $(id).addEventListener("click", function (e) { if (!e.target.closest(".pr-pop__item")) e.stopPropagation(); });
+    });
+    document.addEventListener("click", function () { closeBarMenus(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      var open = document.querySelector('.pr-filters--bar [data-bar-menu][aria-expanded="true"]');
+      closeBarMenus();
+      if (open) open.focus();
     });
     $("prColsMenu").addEventListener("change", function (e) {
       var key = e.target.getAttribute("data-col");
