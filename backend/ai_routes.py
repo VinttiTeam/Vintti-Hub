@@ -29,7 +29,7 @@ from openai import OpenAI
 from PyPDF2 import PdfReader 
 from urllib.parse import parse_qs, urlparse
 from utils.applicant_matching import score_candidate_against_job
-from utils import resume_coverage
+from utils import resume_coverage, resume_style
 
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
@@ -698,6 +698,17 @@ def _normalize_change_summary(value: Any) -> str:
     return str(value).strip()
 
 
+def _section_descriptions(raw: Any) -> str:
+    """Las descripciones guardadas de una sección (JSON), para saber qué texto ya existía."""
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+        return "\n".join(
+            str(e.get("description") or "") for e in (data or []) if isinstance(e, dict)
+        )
+    except Exception:
+        return ""
+
+
 def _sort_work_entries_reverse_chronological(entries: list) -> list:
     """Ordena la experiencia de más reciente a más antigua.
 
@@ -770,43 +781,6 @@ def _format_description_to_html(description: Any, *, bullets_only: bool = False)
     if bullets:
         html += "<ul>" + "".join(f"<li>{b}</li>" for b in bullets) + "</ul>"
     return html
-
-_ABOUT_FILLER_PATTERNS = [
-    # (patrón, reemplazo). Conservan la sustancia que viene después del relleno.
-    (r",?\s*with a proven track record (?:in|of)\s+", ", "),
-    (r",?\s*with a proven ability to\s+", ", "),
-    (r"\bProven ability to\s+", ""),
-    (r"\bProven track record (?:in|of)\s+", ""),
-    (r",?\s*with a strong background (?:in|working with)\s+", ", experienced in "),
-    (r"\bPassionate about\s+", "Focused on "),
-    (r",?\s*and is passionate about\s+", ", focused on "),
-    (r"\bresults-driven\s+", ""),
-    (r"\bdynamic professional\b", "professional"),
-    (r"\bdetail-oriented\s+", ""),
-    (r"\bteam player\b", "collaborative contributor"),
-]
-
-def _scrub_about_filler(about: str) -> str:
-    """Saca el relleno de CV del About.
-
-    El prompt lo prohíbe, pero el modelo lo copia igual desde el summary del CV
-    original ("Proven ability to build financial models..."), así que hace falta
-    una red determinista.
-    """
-    text = str(about or "")
-    if not text.strip():
-        return ""
-    original = text
-    for pattern, replacement in _ABOUT_FILLER_PATTERNS:
-        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
-    text = re.sub(r"\s{2,}", " ", text)
-    text = re.sub(r"\s+([,.;])", r"\1", text)
-    text = re.sub(r",\s*,", ",", text)
-    text = re.sub(r"(^|\.\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), text)
-    text = text.strip()
-    if text != original:
-        logging.info("resume generation: scrubbed filler phrasing from About")
-    return text
 
 def _parse_model_json(content: str) -> Dict[str, Any]:
     """Parser tolerante: JSON directo, sin code fences, o el substring {...}."""
@@ -1299,8 +1273,8 @@ def _build_resume_generation_prompt(
     siblings_block: str = "",
 ) -> str:
     return f"""You are a senior recruiter at Vintti writing a client-facing CV in English.
-Vintti presents LatAm talent to US clients, so the CV must read like a professional,
-confident, factual English CV — never like a machine describing a document.
+Vintti presents LatAm talent to US clients, so the CV must read like a plain, factual
+English CV written by a person — never like marketing copy or a machine describing a document.
 
 Return ONE valid JSON object and nothing else. No markdown, no code fences, no commentary.
 
@@ -1344,10 +1318,10 @@ ABSOLUTE RULES (violating any of these ruins the deliverable)
    sizes, industries, tools, certifications, coursework or achievements.
 2. NO EXAGGERATION. Do not upgrade scope ("supported" is not "led"), do not turn a task
    into an achievement, do not add numbers that are not in the source.
-3. WHEN A ROLE IS SPARSE, WRITE FEWER BULLETS — but never shallower ones. Dropping a bullet
-   you cannot ground is correct; stripping the detail out of a bullet you CAN ground is not.
-   One accurate bullet beats four padded ones. Never pad, never restate the job title as a
-   bullet, never write filler.
+3. WHEN A ROLE IS SPARSE, WRITE FEWER BULLETS. Dropping a bullet you cannot ground is
+   correct; dropping a tool, number or client the source gives you is not. One accurate
+   bullet beats four padded ones. Never pad, never restate the job title as a bullet, never
+   write filler.
 4. NEVER WRITE META-COMMENTARY ABOUT THE SOURCES. Forbidden phrasings include:
    "the CV presents...", "the CV lists this role as...", "CV-wide context includes...",
    "listed software includes...", "according to the source", "the candidate's profile states".
@@ -1371,14 +1345,12 @@ ABSOLUTE RULES (violating any of these ruins the deliverable)
 10. CARRY OVER EVERY NUMBER the source states for a role: portfolio and deal sizes, budgets,
    percentages, headcounts, account volumes, AUM growth, savings. These are the strongest
    part of a CV and dropping them is the most common way this output comes out weak.
-11. DEPTH IS NOT FABRICATION, AND THIN BULLETS ARE A DEFECT. The recurring complaint about
-   this output is that the bullets are too short to tell a client anything. "Managed monthly
-   close" is not the safe version of the truth — it is the useless version. Every fact the
-   source attaches to a piece of work (the system it ran on, who it was for, how often, how
-   many, what came out of it, why it existed) belongs INSIDE that bullet. Compressing a rich
-   source line into a stub is as much a failure as inventing one. Rules 1 and 2 tell you not
-   to add facts that are not there; they never tell you to leave out facts that are.
+11. KEEP THE FACTS, CUT THE WORDS. Every fact the source attaches to a piece of work (the
+   system it ran on, who it was for, how often, how many, what came out of it) belongs in
+   that bullet. Everything else goes. "Managed monthly close" is too thin when the source
+   also names the system and the clients; it is the right bullet when it does not.
 
+{resume_style.PLAIN_STYLE_RULES}
 =========================
 RECRUITER INSTRUCTIONS — HIGHEST AUTHORITY AFTER THE ABSOLUTE RULES
 =========================
@@ -1476,20 +1448,20 @@ genuinely has no grounded content:
 =========================
 ABOUT
 =========================
-- 3 to 5 sentences, ONE plain-text paragraph, third person, no name, no line breaks,
+- 2 to 4 short sentences, ONE plain-text paragraph, third person, no name, no line breaks,
   no bullets, no HTML.
 - START WITH THE PROFESSION, NOT WITH A PRONOUN OR A LABEL. Never begin with "This
   candidate", "The candidate", "A professional with", "They have" or "With over X years".
   Write it like a headline: "Economist and finance professional (MBA & MSc in Finance,
   University of Miami) with close to 4 years of experience across strategic finance, FP&A
   and real estate investment analysis." Avoid "they/them" as a subject throughout — lead
-  each sentence with the work, e.g. "Leads capital planning across...", "Comfortable acting
-  as the client-facing point of contact with...".
+  each sentence with the work, e.g. "Leads capital planning across...", "Main point of
+  contact for...".
 - Name the real companies, degrees and institutions when the source gives them.
-- Then the two or three strengths most relevant to the target role, then the core
-  tools/industries. Close with education or a differentiator only if it adds something.
-- THOSE STRENGTHS ARE SELECTED FROM THE SOURCE, NEVER IMPORTED FROM THE JOB DESCRIPTION.
-  The target role only decides WHICH of the candidate's real strengths to lead with. Never
+- Then the two or three pieces of actual work most relevant to the target role (what was
+  done, for whom, on what), then the core tools/industries. Never list qualities. Close with education or a differentiator only if it adds something.
+- THAT WORK IS SELECTED FROM THE SOURCE, NEVER IMPORTED FROM THE JOB DESCRIPTION.
+  The target role only decides WHICH of the candidate's real experience to lead with. Never
   name an industry, platform, channel or specialty in the About unless the source material
   evidences it for this candidate. The About is the first thing the client reads, so a
   borrowed phrase here is the most expensive kind.
@@ -1505,7 +1477,7 @@ ABOUT
   each one with the concrete fact underneath it — instead of "proven track record of
   optimizing capital deployment", write what was actually deployed and how much.
 - Do not close the About with a languages sentence; languages have their own section.
-- If there is not enough material for 3 sentences, write 2. Never invent to reach a length.
+- If there is not enough material for 2 sentences, write 1. Never invent to reach a length.
 
 =========================
 WORK EXPERIENCE
@@ -1604,9 +1576,8 @@ That is TWO work_experience entries, not one. Rules:
   context (scope, team, what the company does), make it the FIRST BULLET, not a paragraph.
   And if the source already states that context as one of its own bullets, keep it as a
   bullet — never promote a real bullet into an intro line.
-- 4-6 substantive bullets for the roles most relevant to the target; 1-3 for less relevant
-  or sparse roles. Never more than 6. Fewer, fuller bullets beat more, thinner ones — never
-  split one rich piece of work into three stubs just to reach a count.
+- 4-6 bullets for the roles most relevant to the target; 1-3 for less relevant or sparse
+  roles. Never more than 6, and never split one piece of work into stubs to reach a count.
 
 *** SPARSE ROLES — WHEN THE SOURCE ONLY GIVES TITLE, COMPANY AND DATES ***
 Designed/visual CVs often list roles with no bullets at all, and put the software in a
@@ -1631,32 +1602,22 @@ single global "Software"/"Skills" list. In that situation:
     phrased as work, with no invented scope, clients, metrics or tools. Example for a
     "Motion Designer" with no detail: "- Produced motion graphics and animated content."
     One line. Stop there.
-  * The BULLET DEPTH rules below do NOT apply here. They tell you to carry over detail the
-    source already contains; a sparse role has none, so a short bullet is the right answer.
-    Never use "the bullet looks too short" as a reason to invent context.
+  * A short bullet is the right answer here. Never use "the bullet looks too short" as a
+    reason to invent context.
 
-*** BULLET DEPTH — THE MOST COMMON WEAKNESS OF THIS OUTPUT ***
-Clients read these bullets to decide whether to interview. A bullet that only names an
-activity ("Managed accounts payable") tells them nothing they could not already guess from
-the job title, and wastes the line.
-
-*** LENGTH IS A HARD, COUNTABLE REQUIREMENT — NOT A STYLE PREFERENCE ***
-TARGET: 25-40 words per bullet. HARD FLOOR: 20 words.
-COUNT THE WORDS of every bullet you write. A bullet of 8-15 words is a FAILED bullet, not a
-concise one, and it is the single defect this output is corrected for most often. If a
-bullet lands under 20 words, you have almost certainly thrown away detail the source gave
-you — go back to that role in the sources and find the tool, the volume, the cadence, the
-stakeholder, the deliverable or the outcome that you dropped, and put it back.
-The ONLY legitimate reason to publish a bullet under 20 words is that the source truly
-contains nothing more about that work (see SPARSE ROLES above). That is rare. Assume by
-default that the detail exists and you failed to look for it, not that it is missing.
-Do not exceed ~45 words either — past that it stops reading like a CV.
+*** BULLET CONTENT AND LENGTH ***
+Clients skim these bullets to decide whether to interview. They want facts, quickly.
+LENGTH: 12-25 words when the source has the detail, which is most of the time: check the
+sources for the tool, client, volume, cadence or deliverable before settling for less. There
+is NO minimum: when the source truly has nothing more, a 7-word bullet is correct and
+stretching it is a defect. Go past 25 words only when the
+extra words are facts (figures, tools, named clients), never past 35.
 
 Build each bullet in two parts:
   (a) ACTION + OBJECT — a strong verb and the concrete thing it acted on.
-  (b) GROUNDED CONTEXT — one or two details that make the work legible to a reader who does
-      not know the company. This is where the length comes from, and every element of it
-      must already exist in the source material FOR THAT ROLE:
+  (b) GROUNDED CONTEXT — only if the source has it: one or two details that make the work
+      legible to a reader who does not know the company. Every element must already exist
+      in the source material FOR THAT ROLE:
         * the tool, system or platform the work ran on (QuickBooks, NetSuite, Salesforce)
         * volume, value, headcount, portfolio size, number of entities/clients/markets
         * the cadence (monthly close, weekly reporting cycle, quarterly board pack)
@@ -1665,25 +1626,25 @@ Build each bullet in two parts:
         * what the company or business unit actually does, when the name does not say it
         * the outcome or purpose the source states (faster close, cleaner data, funded deal)
 
-Same fact, too short then right — note that the right-hand versions add NO new facts, they
+Same fact, too thin then right — note that the right-hand versions add NO new facts, they
 only stop discarding the ones the source already gave:
   WEAK:  "- Managed accounts payable and receivable."
-  RIGHT: "- Manages accounts payable and receivable in QuickBooks for a portfolio of 12 US
-          clients, owning the full monthly close and bank reconciliations."
+  RIGHT: "- Manages accounts payable and receivable in QuickBooks for 12 US clients,
+          including monthly close and bank reconciliations."
   WEAK:  "- Built financial models."
-  RIGHT: "- Builds underwriting models for real estate acquisitions, sizing debt and equity
-          on $4M+ construction loans targeting 25%-35% IRRs for the investment committee."
+  RIGHT: "- Builds underwriting models for real estate acquisitions, covering $4M+
+          construction loans targeting 25%-35% IRRs."
   WEAK:  "- Handled social media."
-  RIGHT: "- Runs organic social media for Flormar and Super Salon on Instagram and TikTok,
-          sourcing and briefing creators and producing the monthly content calendar."
+  RIGHT: "- Runs Instagram and TikTok for Flormar and Super Salon: briefs creators and
+          prepares the monthly content calendar."
 Those expansions are legal only because the source stated QuickBooks, the 12 clients, the
 loan sizes, the brand names. If the source truly only supports the weak version, write the
 weak version — but search the transcripts and the rest of the CV first, because the detail
 usually IS there, just not in the same sentence.
 
-- NEVER SHORTEN A SOURCE BULLET. If the source already writes a long, detailed line, your
-  version carries the same content, rewritten in cleaner English — not summarized. Dropping
-  half of a source bullet is the single most common way this output comes out weak.
+- KEEP A SOURCE BULLET'S FACTS, NOT ITS WORDING. Every tool, figure, client, cadence and
+  deliverable in the source line survives; its adjectives, self-praise and purpose clauses do
+  not. A version that is shorter and carries the same facts is better.
 - Each bullet: one line, starts with a strong verb. Past tense for finished roles, present
   tense for the current role. Include the concrete object of the work (system, process,
   market, deliverable, stakeholder) whenever the source names it.
@@ -1712,7 +1673,8 @@ usually IS there, just not in the same sentence.
 - Merge overlapping facts from several sources into one bullet; never state the same fact
   twice. Prefer the most specific version of a fact.
 - Expand acronyms the first time they appear when the source makes their meaning clear.
-- Do NOT add a "Tools:" line inside any role description.
+- Do NOT add a "Tools:" line inside any role description, even if the source CV has one. Name
+  those tools inside the bullets of that role instead.
 
 DATES (work experience)
 - Always "YYYY-MM-DD". If the source gives only month/year, use the first day of that month.
@@ -1851,12 +1813,10 @@ Go back over your draft and verify each of these. Fix anything that fails.
 - No gaps you created: the date ranges of your entries must cover the same span the source
   covers for each company.
 - Every number in the source bullets you used appears in your bullets.
-- BULLET WORD COUNT — DO THIS ONE LITERALLY. Go bullet by bullet and count the words. For
-  every bullet under 20 words, return to that role in the sources and look for the tool,
-  volume, cadence, stakeholder, deliverable or outcome you left out, and rewrite the bullet
-  with it. Only if the source genuinely holds nothing more may the short bullet stay. Most
-  of your bullets should land in the 25-40 word range.
-- No bullet came out shorter or less specific than the source line it came from.
+- PLAIN STYLE SWEEP — do this literally, About and education included. Look for every
+  intensifier, self-rating, "leveraging", "ensuring", "enhancing" and "driving", and cut it
+  or rewrite the sentence around the fact. Then cut any bullet over 25 words down to its facts.
+- No bullet lost a tool, figure, client or deliverable the source line had.
 - RECRUITER INSTRUCTIONS: re-read that block. Every fact the recruiter added appears in the
   exact role they named, and every direction they gave was applied. If any instruction did
   not land, fix it now — this is the most visible failure to the person reviewing the CV.
@@ -2563,20 +2523,14 @@ Return STRICT JSON:
     Apply every instruction completely, then re-read the block to confirm each one landed.
     The only thing it cannot override is inventing facts nobody supplied.
 
-    BULLET DEPTH — the usual defect here is bullets too short to tell a client anything.
-    "description" is bullets only, every line starting with "- ", 4-6 bullets for a rich
-    role and 1-3 for a sparse one. TARGET 25-40 WORDS PER BULLET, HARD FLOOR 20 — count the
-    words. A bullet of 8-15 words is a failed bullet, not a concise one. Each bullet is a
-    strong verb plus the concrete object of the work, plus one or two grounded details: the
-    tool or system used, volumes/values/headcounts, the cadence (monthly close, weekly
-    reporting), who it was for (the CFO, US clients, auditors), the deliverable produced, or
-    the stated outcome. Take those details ONLY from the sources or the recruiter block
-    above — never invent a tool, client, metric or scope, and never pad with filler like
-    "collaborated with cross-functional teams" or "various projects". If a bullet already in
-    CURRENT WORK EXPERIENCE is detailed, keep that detail; rewriting it shorter is a
-    regression. If the source genuinely has nothing more for a role, a short honest bullet
-    is correct — but that is rare, so look properly before settling for one.
-    """
+    BULLETS — "description" is bullets only, every line starting with "- ", 4-6 bullets for a
+    rich role and 1-3 for a sparse one. Usually 12-25 words each, with NO minimum: a short
+    honest bullet is correct and stretching it is a defect. Each one is a plain verb plus the
+    concrete object of the work, plus the facts the sources give: tool or system, volumes,
+    values, headcounts, cadence, who it was for, deliverable, stated outcome. Take them ONLY
+    from the sources or the recruiter block above; never invent a tool, client, metric or
+    scope. When you rewrite a bullet, every fact in it survives; only the wording gets shorter.
+{resume_style.PLAIN_STYLE_RULES}{resume_style.EDITOR_STYLE_SCOPE}    """
 
             chat = call_openai_with_retry(
                 model="gpt-4o",
@@ -2595,6 +2549,7 @@ Return STRICT JSON:
                 raise ValueError("The model did not return a work experience list.")
             work_json = [e for e in work_json if isinstance(e, dict)]
 
+            previous_text = _section_descriptions(work_experience)
             today = datetime.date.today()
             for entry in work_json:
                 if entry.get("start_date", "").count("-") == 0:
@@ -2620,7 +2575,9 @@ Return STRICT JSON:
                 # edición devolvía "- linea" en crudo y los bullets se veían como
                 # un párrafo aplastado en el CV.
                 entry["description"] = _format_description_to_html(
-                    entry.get("description", ""), bullets_only=True
+                    resume_style.scrub_new_text(
+                        entry.get("description", ""), previous_text, user_prompt),
+                    bullets_only=True,
                 )
 
             work_json = _sort_work_entries_reverse_chronological(work_json)
@@ -2720,7 +2677,7 @@ Return STRICT JSON:
       translate it word for word.
     - The institution is a proper name: keep it exactly as it is, do not translate
       "Universidad Nacional de Córdoba".
-    """
+{resume_style.PLAIN_STYLE_RULES}{resume_style.EDITOR_STYLE_SCOPE}    """
 
             chat = call_openai_with_retry(
                 model="gpt-4o",
@@ -2737,6 +2694,7 @@ Return STRICT JSON:
                 raise ValueError("The model did not return an education list.")
             education_json = [e for e in education_json if isinstance(e, dict)]
 
+            previous_text = _section_descriptions(education)
             today = datetime.date.today()
             for entry in education_json:
                 if entry.get("start_date", "").count("-") == 0:
@@ -2777,7 +2735,8 @@ Return STRICT JSON:
                 # Igual que en work experience: el editor no formateaba y guardaba
                 # el texto crudo, mientras el flujo de generación sí lo hacía.
                 entry["description"] = _format_description_to_html(
-                    entry.get("description", "")
+                    resume_style.scrub_new_text(
+                        entry.get("description", ""), previous_text, user_prompt)
                 )
                 prev = _match_previous(entry)
                 if not prev:
@@ -2878,18 +2837,18 @@ Return STRICT JSON:
               years...") or, if the recruiter asked for the name, with the real name from
               CANDIDATE NAME above. If that name is unknown, lead with the profession —
               never invent a name and never substitute the word "candidate" for one.
-            - Write a **concise and professional summary (5–7 lines)** in the **third person**.
+            - 2 to 4 short sentences in the third person, unless the recruiter asks for another length.
             - Deduce the candidate’s gender based on the name and context. If unclear, use **gender-neutral language without inventing names or making assumptions**.
             - If the user comment asks to focus on a particular skill, role, industry, or experience, **do not just repeat the comment**. Instead:
                 - **Identify a relevant experience or education entry** that supports that focus.
                 - **Reorganize and highlight that experience** naturally within the summary.
                 - Do not start the summary with the explicit comment the user wrote.
-            - Emphasize skills, tools, industries, strengths, and years of experience according to the user comment.
+            - Emphasize the work, tools, industries and years of experience the user comment points to. Never list personal qualities.
             - Do **not** invent any information. Use only what is available — except facts
               the recruiter states in their instruction, which they vouch for.
             - No markdown inside the About text itself.
             - Translate everything into English.
-            """
+{resume_style.PLAIN_STYLE_RULES}{resume_style.EDITOR_STYLE_SCOPE}            """
 
 
             chat = call_openai_with_retry(
@@ -2902,7 +2861,8 @@ Return STRICT JSON:
             raw_about, change_summary = _parse_section_edit_payload(
                 chat.choices[0].message.content.strip(), "about"
             )
-            new_about = _strip_html_text(str(raw_about or "")).strip()
+            new_about = resume_style.scrub_new_text(
+                _strip_html_text(str(raw_about or "")), about, user_prompt).strip()
             if not new_about:
                 raise ValueError("The model returned an empty About section.")
 
@@ -3197,8 +3157,8 @@ Return STRICT JSON:
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.2,
-                # Bullets ahora son más largos (BULLET DEPTH en el prompt): subimos el techo
-                # porque en JSON mode una respuesta truncada es irrecuperable.
+                # Techo alto a propósito: un CV con muchos roles es largo y
+                # en JSON mode una respuesta truncada es irrecuperable.
                 max_tokens=16000,
                 response_format={"type": "json_object"},
             )
@@ -3220,39 +3180,48 @@ Return STRICT JSON:
             # Chequeo sin modelo (must-haves con evidencia ausentes, años copiados de la
             # JD, frases calcadas de un hermano o de la JD) y UNA sola pasada de
             # reparación. Si la reparación falla o sale peor, queda el primer borrador.
+            # El estilo (frases infladas) se revisa siempre, también sin vacante, y va en
+            # lista aparte para no ocupar MAX_ISSUES ni el open_issues del reporte.
             check = None
             repaired = False
+            jd_text = (target_role or {}).get("jd") or ""
             if target_role:
-                check = resume_coverage.check_draft(
-                    json_data, coverage, siblings, target_role.get("jd") or "")
-                if check["issues"]:
-                    logging.info(
-                        "generate_resume_fields: repairing %s issue(s): %s",
-                        len(check["issues"]), check["issues"],
+                check = resume_coverage.check_draft(json_data, coverage, siblings, jd_text)
+            style_found = resume_style.style_issues(json_data, notes)
+            all_issues = ((check or {}).get("issues") or []) + style_found
+            if all_issues:
+                logging.info(
+                    "generate_resume_fields: repairing %s issue(s), %s of style: %s",
+                    len(all_issues), len(style_found), all_issues,
+                )
+                try:
+                    fix = call_openai_with_retry(
+                        model="gpt-4o",
+                        messages=resume_coverage.repair_messages(
+                            json_data, all_issues, coverage_block,
+                            siblings_block, system_prompt),
+                        temperature=0.3,
+                        max_tokens=16000,
+                        response_format={"type": "json_object"},
                     )
-                    try:
-                        fix = call_openai_with_retry(
-                            model="gpt-4o",
-                            messages=resume_coverage.repair_messages(
-                                json_data, check["issues"], coverage_block,
-                                siblings_block, system_prompt),
-                            temperature=0.3,
-                            max_tokens=16000,
-                            response_format={"type": "json_object"},
-                        )
-                        fix_choice = fix.choices[0]
-                        if getattr(fix_choice, "finish_reason", "") != "length":
-                            fixed = _parse_model_json(fix_choice.message.content)
-                            # La reparación no puede perder roles: si devuelve menos
-                            # entradas, es más dañina que lo que arregla.
-                            if (fixed.get("work_experience") and
-                                    len(fixed["work_experience"]) >= len(json_data.get("work_experience") or [])):
-                                json_data = fixed
-                                repaired = True
+                    fix_choice = fix.choices[0]
+                    if getattr(fix_choice, "finish_reason", "") != "length":
+                        fixed = _parse_model_json(fix_choice.message.content)
+                        # La reparación no puede perder roles ni cifras: si lo hace, es más
+                        # dañina que lo que arregla.
+                        lost = resume_style.lost_numbers(json_data, fixed)
+                        if lost:
+                            logging.warning(
+                                "generate_resume_fields: repair dropped figures %s; keeping draft", lost)
+                        elif (fixed.get("work_experience") and
+                                len(fixed["work_experience"]) >= len(json_data.get("work_experience") or [])):
+                            json_data = fixed
+                            repaired = True
+                            if target_role:
                                 check = resume_coverage.check_draft(
-                                    json_data, coverage, siblings, target_role.get("jd") or "")
-                    except Exception:
-                        logging.exception("generate_resume_fields: repair pass failed; keeping draft")
+                                    json_data, coverage, siblings, jd_text)
+                except Exception:
+                    logging.exception("generate_resume_fields: repair pass failed; keeping draft")
             coverage_out = resume_coverage.coverage_report(coverage, check, repaired)
 
             today = datetime.date.today()
@@ -3271,7 +3240,8 @@ Return STRICT JSON:
             for entry in work_entries:
                 _clean_generated_work_dates(entry, today)
                 entry["description"] = _format_description_to_html(
-                    entry.get("description", ""), bullets_only=True
+                    resume_style.scrub_puffery(entry.get("description", ""), notes),
+                    bullets_only=True,
                 )
             # Con dos fuentes (CV + LinkedIn) el modelo concatena por fuente y el
             # orden sale mezclado; acá lo forzamos.
@@ -3283,7 +3253,9 @@ Return STRICT JSON:
                 # _infer_education_country lee entry["description"], así que corre
                 # ANTES de convertirla a HTML.
                 entry["country"] = _infer_education_country(entry, education_country_source)
-                entry["description"] = _format_description_to_html(entry.get("description", ""))
+                entry["description"] = _format_description_to_html(
+                    resume_style.scrub_puffery(entry.get("description", ""), notes)
+                )
 
             # About se guarda como texto plano: resume.js lo lee con
             # stripHtmlToText() SIN separadores, así que "<p>a</p><p>b</p>"
@@ -3291,8 +3263,8 @@ Return STRICT JSON:
             about_raw = json_data.get("about")
             if isinstance(about_raw, list):
                 about_raw = " ".join(str(x) for x in about_raw)
-            about_text = _scrub_about_filler(
-                _strip_html_text(str(about_raw or ""))
+            about_text = resume_style.scrub_puffery(
+                _strip_html_text(str(about_raw or "")), notes
             )[:RESUME_ABOUT_LIMIT].strip()
 
             tools_list = _normalize_generated_tools(json_data.get("tools"))
@@ -3311,6 +3283,7 @@ Return STRICT JSON:
                     "languages": languages, "tailored_to_opportunity_id": opportunity_id,
                     "coverage": coverage_out,
                     "issues_left": (check or {}).get("issues") or [],
+                    "style_issues_left": resume_style.style_issues(json_data, notes),
                 }
                 return jsonify(payload)
 

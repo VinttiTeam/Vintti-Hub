@@ -220,6 +220,21 @@ clonados ("3 years of Python" en los tres). Ahora, cuando hay vacante, pasa por
 - Sin vacante, todo esto no corre y el CV sale como antes. Los editores ✨ por sección
   (`/ai/improve_*`) todavía no usan los hermanos.
 
+## CV con IA: estilo directo (2026-12-29)
+
+Los CVs salían inflados ("extremely efficient in…"). El prompt exigía 25-40 palabras por bullet
+(mínimo 20) y eso empujaba a rellenar. Todo vive en `backend/utils/resume_style.py`:
+
+- `PLAIN_STYLE_RULES`: un solo bloque de prompt para `/generate_resume_fields` y los editores ✨
+  (work experience, about, education). Frase nueva a prohibir → ahí y en `_PUFFERY`.
+- **Bullets de 12-25 palabras, sin mínimo** (decisión de la owner). Se conservan los datos de la
+  fuente (herramienta, cifra, cliente, entregable), no su redacción. About: 2-4 oraciones.
+- `style_issues()` corre siempre, también sin vacante, y se suma a la única pasada de reparación.
+  Va aparte de `check["issues"]`: no cuenta en `open_issues`. La reparación se descarta si pierde
+  roles o cifras (`lost_numbers()`).
+- `scrub_puffery()` es la red final sin modelo. En los editores se usa `scrub_new_text()`, que no
+  toca lo que ya existía. Lo que la recruiter escribió en su pedido o notas se respeta.
+
 ## Second Interview: recordatorio de referencias cada 24 h
 
 La 6ª columna del Pipeline de `docs/opportunity-detail.html` es **Second Interview**
