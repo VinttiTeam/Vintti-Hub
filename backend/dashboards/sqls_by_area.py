@@ -114,7 +114,7 @@ def _sql_rows(cur, date_from: date, date_to: date) -> list:
       - canal = Conversion Channel del contacto del negocio, si no el del negocio, si no el de la cuenta;
       - Origin = misma precedencia (contacto del negocio, negocio, `account.where_come_from`);
       - fecha = si el ancla de la cuenta es desde el corte, la mínima SQL Date (desde el corte) de
-        sus negocios (misma regla que `_mkt_sql_anchor.py`). Antes del corte no cambia nada.
+        sus negocios. Antes del corte no cambia nada.
     """
     cur.execute(
         f"""

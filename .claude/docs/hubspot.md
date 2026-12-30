@@ -56,15 +56,15 @@ estuvieron gateados por stage, entran solos cuando la opp se crea en Deep Dive.
 - **Las 16 cards de SQL del tab Sales anclan en `_sql_anchor.py`**: `sql_meeting_date` si es
   anterior al corte (historia congelada), si no `sql_date`, si no `sql_meeting_date`. Pedido
   de la owner: que no cambie ningún número de antes del corte (verificado: 0 diferencias en
-  los 16 datasets). Si cambiás el corte, cambialo en los dos archivos (y en `_mkt_sql_anchor.py`).
-- **El tab Marketing usa la misma regla desde el 2026-10-26**, sobre los contactos de HubSpot:
-  `_mkt_sql_anchor.py` (`sql_date_of()`) en los 7 datasets `mkt_*` que cuentan SQL. Meeting
-  Date & Time anterior al corte → esa; si no, la SQL Date mínima de sus deals; si no, Meeting.
-  Desde el corte, un contacto cuyo deal pasó por el stage SQL **cuenta como SQL aunque esté en
-  Closed Lost** (decisión de la owner, igual que Sales). Verificado: 0 diferencias antes del
-  corte. Alimenta también el OKR O3·KR4 "SQL Marketing" (`mkt_business_metrics`).
-  **Nunca antes del meeting (2026-12-16)**: si la SQL Date del deal es anterior al Meeting Date &
-  Time del contacto, gana el meeting (un SQL es «la reunión ocurrió»). Sólo Marketing; Sales no.
+  los 16 datasets). Si cambiás el corte, cambialo en los dos archivos.
+- **El tab Marketing NO usa este corte (desde 2026-12-30)**: `datasets/_mkt_contacts.py` arma una sola
+  lista de MQLs y SQLs con las reglas de los gráficos de «The Vintti panel» de HubSpot (pedido de Lu
+  Frey, encargada de Marketing). MQL Source Inbound/Event y sin Vintti AI (`vintti_ai`); MQL = Date of
+  Meeting Scheduled + Meeting Date & Time conocido + Lead Life ≠ DQL; SQL = SQL Date (Deal) mínima,
+  sin mirar Lead Life ni Origin. De ahí salen cards, detalles, líneas, embudo, CLTV y el OKR O3·KR4
+  "SQL Marketing". Close Win del embudo = la cuenta del contacto tiene opp en Close Win en el Hub, no el
+  Lead Life (queda viejo). Verificado en 2026: 188 MQLs y 92 SQLs. Un contacto con dos negocios cuenta una
+  vez acá; el gráfico semanal lo puede mostrar en las dos semanas.
 
 ### Vincular a mano: la adopción automática casi nunca alcanza
 
@@ -614,7 +614,7 @@ Cuando la owner diga **«prendé el interruptor» / «apagamos HubSpot»**, hace
    destino).
 5. **Dashboards que leen HubSpot en vivo** → portarlos a las tablas del Hub (`prospect_contacts`
    para Lead Life / MQL / Meeting Date; `prospect_deals` para SQL Date y etapas):
-   `_sql_hubspot.py`, `_mkt_sql_anchor.py`, `mkt_*`, `sales_funnel_*`, `sales_mql_to_sql_30d`,
+   `_sql_hubspot.py`, `_mkt_contacts.py`, `mkt_*`, `sales_funnel_*`, `sales_mql_to_sql_30d`,
    `sql_to_cw_ae_am_cierre`. Sin esto dejan de ver los datos nuevos (no fallan: se congelan).
    Es el paso más grande; conviene hacerlo ANTES de apagar.
 6. Los workflows de Prospecting que dependían de cambios que llegaban de HubSpot pasan a

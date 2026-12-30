@@ -1,6 +1,6 @@
 # Métricas y KPIs (dashboard)
 
-> El ancla del SQL en Sales/Marketing (`_sql_anchor.py`, `_mkt_sql_anchor.py`) está en
+> El ancla del SQL en Sales (`_sql_anchor.py`) y la lista de Marketing (`_mkt_contacts.py`) está en
 > `hubspot.md`, sección «El stage SQL crea la cuenta».
 
 ## Dashboard metrics audit
@@ -234,6 +234,15 @@ no como `corte`, y antes se ignoraba (siempre mostraba el pipeline de hoy).
   distingue y una abierta sin fecha de NDA no cuenta.
 - El win rate 30d también se mueve con el corte (últimos 30 días hasta ese día).
 
+## Qué es «Marketing» (pestaña Marketing, 2026-12-30)
+
+MQLs, SQLs y embudo: `datasets/_mkt_contacts.py`, igual que los gráficos de HubSpot de Lu Frey
+(MQL Source Inbound MQL o Event MQL, sin Vintti AI; ver `hubspot.md`). Clientes, tasa de cierre,
+revenue, CLTV y opps: `MKT_ACCOUNT_SQL` (`_marketing_scope.py`), el MQL Source del contacto de la
+cuenta, también sin Vintti AI (2026-12-30) y sin mirar el Origin; una cuenta sin contacto en Prospecting decide por su
+`where_come_from`. No volver a escribir la lista de origins en un dataset.
+Las barras «Mkt» de la pestaña Sales usan otra regla (origin + Mariano/Bahía).
+
 ## SQLs by Area (Management Dashboard · sub-pestaña «SQLs», 2026-12-14)
 
 Todos los SQLs de la empresa con el formato visual de «SQLs by BDR» de Prospecting → Paneles (4 KPIs,
@@ -271,6 +280,8 @@ oculta en esa sub-pestaña todo lo demás del channel (pill Window, OKRs, seccio
   MKT / Otros; el total no cambia y AM queda igual. El backend manda `area` (canal) y `area_origin`
   (misma `area_of()` sobre el Origin: contacto del negocio › negocio › `account.where_come_from`) y el
   front elige con `areaOf(r)`. Arranca siempre en Conversion Channel (no se guarda).
+  **Sólo esas dos opciones** (la owner, 2026-12-30: así se lo pidieron). Por eso MKT acá puede no
+  coincidir con la pestaña Marketing, que usa MQL Source.
 - **AM** = regla de `new_opps_am_detail.py` (opps New de `am_history()`, sin internal ni Closed
   Lost, fecha `COALESCE(nda, close)`). Si cambia esa card o `_sql_anchor.py`, revisar ésta.
 - Frecuencias: Mensual / Semanal / Últimos 30 días (fija Desde = hoy−29 y barras por día; al

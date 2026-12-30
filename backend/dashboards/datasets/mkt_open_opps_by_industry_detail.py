@@ -1,6 +1,8 @@
 """Marketing · detalle Oportunidades generadas (todas las opps de cuentas creadas en el período)."""
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from .mkt_open_opps_by_industry import period_bounds
 
 
@@ -19,7 +21,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
         WHERE a.creation_date IS NOT NULL
           AND a.creation_date::date BETWEEN %(ini)s::date AND %(fin)s::date
           AND COALESCE(a.vintti_internal, FALSE) = FALSE
-          AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+          AND """ + MKT_ACCOUNT_SQL + """
         ORDER BY expected_revenue DESC, a.client_name;
     """
     return sql, {"ini": ini, "fin": fin}

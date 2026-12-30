@@ -1,10 +1,8 @@
 """Marketing · Eficiencia por canal — COHORTE POR SQL (def HubSpot), por origin / período.
 
 Una fila por canal (origin = where_come_from normalizado). La COHORTE son los
-contactos que ALCANZARON la etapa SQL (AE) en HubSpot en el período (ancla
-`meeting_date___time` = fecha real del meeting, filtro `mql_source` ∈ {Inbound MQL,
-Event MQL}) — MISMA definición de SQL que el card / detalle / embudo. La columna MQL
-usa su propia ancla `date_of_meeting_scheduled`. Esos contactos se mapean a sus
+SQLs de
+Marketing del período (`_mkt_contacts.py`, igual que las cards). Esos contactos se mapean a sus
 cuentas (`account.hubspot_contact_id`) y medimos qué pasó con ellas (outcomes
 acumulados a hoy, Postgres):
 
@@ -22,67 +20,17 @@ contactos; clients cuenta cuentas ganadas).
 """
 from __future__ import annotations
 
-import os
 from collections import Counter
 
 from .mkt_sqls_by_origin import period_bounds
 
 
 def _cohort(ini, fin) -> tuple[list[tuple[str, str]], Counter]:
-    """Una sola pasada por HubSpot (mql_source de marketing, meeting en [ini, fin]):
-      - sql_contacts: (contact_id, origin) de los que alcanzaron SQL (AE) — para
-        outcomes + conteo de SQLs.
-      - mql_by_origin: Counter de MQLs (alcanzaron MQL(AE)+) por origin — para la
-        columna MQL del funnel. MQL ≥ SQL por canal."""
-    from utils.hubspot import HubSpotClient
-    from routes.hubspot_routes import (
-        _resolve_account_property_maps, _first_mapped_value, _normalize_lead_source,
-    )
-    from .mkt_mqls_by_origin import _parse_hs_date_ms, _IN_VALUES, _REACHED_MQL
-    from ._marketing_scope import is_marketing_mql_source, is_non_marketing_origin
+    """([(contact_id, origin)] de los SQL, MQLs por origin) del período: `_mkt_contacts.py`."""
+    from . import _mkt_contacts as mk
 
-    lead_life_property = (os.environ.get("HUBSPOT_LEAD_LIFE_PROPERTY") or "lead_life").strip()
-    # Ancla DOBLE: MQL por `date_of_meeting_scheduled` (se agendó), SQL por
-    # `meeting_date___time` (la reunión ocurrió; desde el 2026-10-05, la SQL Date del
-    # deal) — para que el SQL cuadre con sus cards.
-    mql_anchor = (os.environ.get("HUBSPOT_MQL_ANCHOR_PROPERTY") or "date_of_meeting_scheduled").strip()
-    sql_anchor = (
-        os.environ.get("HUBSPOT_SQL_ANCHOR_PROPERTY")
-        or os.environ.get("HUBSPOT_MEETING_DATETIME_PROPERTY")
-        or "meeting_date___time"
-    ).strip()
-    client = HubSpotClient()
-    pm = _resolve_account_property_maps(client)
-    origin_prop = (pm.get("contacts") or {}).get("where_come_from") or "origin"
-    contacts = client.search_contacts(
-        [{"propertyName": lead_life_property, "operator": "IN", "values": _IN_VALUES}],
-        extra_properties=[lead_life_property, mql_anchor, sql_anchor, origin_prop, "mql_source"],
-    )
-    # SQL: `_mkt_sql_anchor` (meeting antes del 2026-10-05, SQL Date del deal desde ahí;
-    # suma los SQL que después se perdieron), igual que el card de SQLs.
-    from ._mkt_sql_anchor import deal_sql_dates, sql_date_of
-    deal_dates = deal_sql_dates(client)
-
-    sql_contacts, mql_by_origin = [], Counter()
-    for c in contacts:
-        p = c.get("properties") or {}
-        ll = str(p.get(lead_life_property) or "").strip().lower()
-        if ll not in _REACHED_MQL:
-            continue
-        if not is_marketing_mql_source(p.get("mql_source")):
-            continue
-        origin = _normalize_lead_source(_first_mapped_value(pm, "where_come_from", contact=c))
-        # Excluir Outbound (= Sales), aunque el mql_source diga inbound.
-        if is_non_marketing_origin(origin):
-            continue
-        origin = (str(origin or "").strip()) or "(Sin origen)"
-        d_mql = _parse_hs_date_ms(p.get(mql_anchor))
-        if d_mql is not None and ini <= d_mql <= fin:
-            mql_by_origin[origin] += 1
-        d_sql = sql_date_of(c, deal_dates, sql_anchor, lead_life_property)
-        if d_sql is not None and ini <= d_sql <= fin:
-            sql_contacts.append((str(c.get("id") or "").strip(), origin))
-    return sql_contacts, mql_by_origin
+    return ([(r["contact_id"], r["origin"]) for r in mk.sqls(ini, fin)],
+            Counter(r["origin"] for r in mk.mqls(ini, fin)))
 
 
 # Outcomes (a hoy) por cuenta, para un set de account_ids dado.

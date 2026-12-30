@@ -6,6 +6,8 @@ período (se volvió cliente en ese período). Segmentado por origin
 """
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from datetime import date, datetime, timedelta
 from ._now import today_ar
 from ._mkt_range import range_bounds
@@ -57,7 +59,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           JOIN account a ON a.account_id = fc.account_id
           WHERE fc.first_d BETWEEN %(ini)s::date AND %(fin)s::date
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
-            AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+            AND """ + MKT_ACCOUNT_SQL + """
         ),
         agg AS (SELECT origin, COUNT(*)::int AS c FROM base GROUP BY origin)
         SELECT

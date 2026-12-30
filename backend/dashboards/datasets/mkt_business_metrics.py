@@ -3,11 +3,8 @@
 Una sola fila con los totales del período seleccionado (semana / mes / q / anio)
 y su variación vs el MISMO span del período anterior (MTD vs MTD, YTD vs YTD, etc.):
 
-  - sqls         → contactos que ALCANZARON la etapa SQL (AE) en HubSpot, anclados
-                   por `meeting_date___time` (la fecha REAL del meeting = cuando se
-                   volvió SQL; NO la de agendamiento), en el período. Desde el
-                   2026-10-05, la SQL Date del deal (ver `_mkt_sql_anchor.py`). Misma
-                   definición que mkt_sqls_by_origin / mkt_sqls_by_origin_detail.
+  - sqls         → `_mkt_contacts.sqls()` (HubSpot), la misma lista que el detalle,
+                   las líneas por canal y el embudo.
   - new_clients  → cuentas con su PRIMER Close Win (opp_close_date) en el período.
   - close_rate   → win rate por cliente de lo decidido (cierre en el período):
                    Close Win ÷ (Close Win + solo Closed Lost), a nivel cuenta.
@@ -16,7 +13,7 @@ y su variación vs el MISMO span del período anterior (MTD vs MTD, YTD vs YTD, 
 
 Deltas: sqls/new_clients/net_rev en % de cambio; close_rate en puntos (pp).
 
-Marketing-scope: excluye outbound/connected inbox/referral, igual que el resto del tab.
+Marketing-scope de cuentas: `MKT_ACCOUNT_SQL` (`_marketing_scope.py`).
 
 Es un dataset `compute` (no `query`) porque `sqls` se calcula en vivo desde HubSpot;
 el resto de los KPIs se siguen calculando con SQL sobre Postgres dentro del mismo
@@ -24,18 +21,12 @@ compute (patrón de mkt_leads_by_channel_history.py).
 """
 from __future__ import annotations
 
-import os
 from calendar import monthrange
 from datetime import date, timedelta
 
 from .mkt_sqls_by_origin import period_bounds, LABEL_SEMANA_VENCIDA
 from ._mkt_range import LABEL_RANGO
-from ._marketing_scope import is_marketing_mql_source, is_non_marketing_origin
-
-# Definición de SQL: `_mkt_sql_anchor.sql_date_of` (etapa ALCANZADA SQL (AE)+; desde el
-# 2026-10-05 también un deal que pasó por el stage SQL, aunque se haya perdido).
-# Valores exactos de lead_life para acotar el search en HubSpot.
-_IN_VALUES = ["MQL (AE)", "SQL (AE)", "Active Client", "Inactive Client", "Closed Lost"]
+from ._marketing_scope import MKT_ACCOUNT_SQL
 
 
 def _minus_months(d: date, n: int) -> date:
@@ -84,55 +75,7 @@ def _fmt_range(ini: date, fin: date) -> str:
     return f"{ini.day}-{fin.day} {_MES_ABREV[fin.month - 1]}"
 
 
-def _hs_sql_counts(ini: date, fin: date, pini: date, pfin: date) -> tuple[int, int]:
-    """SQLs (etapa alcanzada en HubSpot, ancla meeting_date___time = fecha real del
-    meeting; desde el corte, la SQL Date del deal) para el período actual [ini, fin] y
-    el anterior [pini, pfin]."""
-    from utils.hubspot import HubSpotClient
-    from routes.hubspot_routes import (
-        _resolve_account_property_maps, _first_mapped_value,
-    )
 
-    lead_life_property = (os.environ.get("HUBSPOT_LEAD_LIFE_PROPERTY") or "lead_life").strip()
-    # Ancla SQL = fecha REAL del meeting (`meeting_date___time`), no la de agendamiento.
-    # Ver mkt_sqls_by_origin: becoming SQL = la reunión ocurrió.
-    anchor = (
-        os.environ.get("HUBSPOT_SQL_ANCHOR_PROPERTY")
-        or os.environ.get("HUBSPOT_MEETING_DATETIME_PROPERTY")
-        or "meeting_date___time"
-    ).strip()
-
-    client = HubSpotClient()
-    pm = _resolve_account_property_maps(client)
-    origin_prop = (pm.get("contacts") or {}).get("where_come_from") or "origin"
-
-    contacts = client.search_contacts(
-        [{"propertyName": lead_life_property, "operator": "IN", "values": _IN_VALUES}],
-        extra_properties=[lead_life_property, anchor, origin_prop, "mql_source"],
-    )
-
-    # Desde el 2026-10-05 la fecha (y quién es SQL) la decide `_mkt_sql_anchor`.
-    from ._mkt_sql_anchor import deal_sql_dates, sql_date_of
-    deal_dates = deal_sql_dates(client)
-
-    cur = prev = 0
-    for c in contacts:
-        props = c.get("properties") or {}
-        d = sql_date_of(c, deal_dates, anchor, lead_life_property)
-        if d is None:
-            continue
-        # Marketing-scope = denylist + import sobre origin (sin conversion_channel).
-        if not is_marketing_mql_source((c.get("properties") or {}).get("mql_source")):
-            continue
-        # Excluir origins que no son marketing (Outbound = Sales), aunque el
-        # mql_source diga inbound (contactos mal marcados en HubSpot).
-        if is_non_marketing_origin(_first_mapped_value(pm, "where_come_from", contact=c)):
-            continue
-        if ini <= d <= fin:
-            cur += 1
-        elif pini <= d <= pfin:
-            prev += 1
-    return cur, prev
 
 
 # KPIs no-SQL (new_clients, close_rate, net_rev) — Postgres. `sqls` ya NO sale de aquí.
@@ -150,7 +93,7 @@ _PG_SQL = """
         COUNT(*) FILTER (WHERE fc.fd BETWEEN %(pi)s::date AND %(pf)s::date)::int AS prev
       FROM first_close fc
       JOIN account a ON a.account_id = fc.account_id
-      WHERE LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+      WHERE """ + MKT_ACCOUNT_SQL + """
         AND COALESCE(a.vintti_internal, FALSE) = FALSE
     ),
     dec AS (
@@ -165,7 +108,7 @@ _PG_SQL = """
           FILTER (WHERE NULLIF(o.opp_close_date::text, '')::date BETWEEN %(pi)s::date AND %(pf)s::date) AS dec_prev
       FROM account a
       JOIN opportunity o ON o.account_id = a.account_id
-      WHERE LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+      WHERE """ + MKT_ACCOUNT_SQL + """
         AND COALESCE(a.vintti_internal, FALSE) = FALSE
         AND TRIM(o.opp_stage) IN ('Close Win', 'Closed Lost')
         AND NULLIF(o.opp_close_date::text, '') IS NOT NULL
@@ -242,7 +185,7 @@ _PG_SQL = """
       LEFT JOIN hire_opportunity ho ON ho.opportunity_id = o.opportunity_id
       WHERE TRIM(o.opp_stage) = 'Close Win' AND o.opp_model IN ('Staffing', 'Recruiting')
         AND COALESCE(a.vintti_internal, FALSE) = FALSE
-        AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+        AND """ + MKT_ACCOUNT_SQL + """
         AND NULLIF(o.opp_close_date::text, '') IS NOT NULL
       GROUP BY o.opportunity_id, cdte
     ),
@@ -266,12 +209,12 @@ _PG_SQL = """
 
 def compute(filters: dict, *_args, **_kwargs) -> list[dict]:
     from db import get_connection
+    from . import _mkt_contacts as mk
 
     ini, fin, label = period_bounds(filters)
     pini, pfin = _prev_bounds(ini, fin, label)
 
-    # SQLs: definición HubSpot (etapa alcanzada), idéntica al embudo.
-    sqls_cur, sqls_prev = _hs_sql_counts(ini, fin, pini, pfin)
+    sqls_cur, sqls_prev = len(mk.sqls(ini, fin)), len(mk.sqls(pini, pfin))
     sqls_delta = (
         round((sqls_cur - sqls_prev) * 100.0 / sqls_prev) if sqls_prev > 0 else None
     )

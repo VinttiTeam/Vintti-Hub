@@ -6377,7 +6377,7 @@
         <div class="card__head">
           <div>
             <h3 class="card__title">Embudo de conversión · MQL → SQL → Close Win</h3>
-            <p class="card__sub">Solo marketing · de los que llegaron a MQL (AE), cuántos pasaron a SQL (AE) y a Close Win · cohorte por createdate del período (cuenta etapa alcanzada)</p>
+            <p class="card__sub">Solo marketing · de los que llegaron a MQL (AE), cuántos pasaron a SQL (AE) y a Close Win · cada etapa por su propia fecha: MQL cuando agendó, SQL y Close Win por la SQL Date del deal. Cuenta también los SQL que después se perdieron</p>
           </div>
         </div>
         <svg class="mkt-funnel" data-chart="mk_funnel_mql_sql_cw" data-override-periodo="mes" data-bind="funnel"
@@ -9183,7 +9183,7 @@
           <header class="kpi-drawer__head">
             <span class="kpi-drawer__eyebrow">Marketing · por origin</span>
             <h3 class="kpi-drawer__title">SQLs aperturados · detalle</h3>
-            <p class="kpi-drawer__sub">Contactos (HubSpot) que alcanzaron etapa SQL (AE) en el período, por fecha de SQL (Meeting Date &amp; Time; desde el 5-oct, la SQL Date del deal, y cuentan también los SQL que después se perdieron) · solo canales de marketing.</p>
+            <p class="kpi-drawer__sub">Contactos (HubSpot) con SQL Date del deal en el período, también los que después se perdieron · MQL Source Inbound o Event, sin Vintti AI. Igual que el gráfico «Total SQLs by MQL Source».</p>
             <button type="button" class="kpi-drawer__close" data-kpi-drawer-close aria-label="Cerrar">×</button>
           </header>
           <div class="kpi-drawer__body">
@@ -9211,7 +9211,7 @@
           <header class="kpi-drawer__head">
             <span class="kpi-drawer__eyebrow">Marketing · por origin</span>
             <h3 class="kpi-drawer__title">MQLs aperturados · detalle</h3>
-            <p class="kpi-drawer__sub">MQLs (HubSpot) que agendaron reunión en el período (por fecha de meeting), etapa alcanzada MQL(AE)+ · solo canales de marketing.</p>
+            <p class="kpi-drawer__sub">Contactos (HubSpot) que agendaron reunión en el período (Date of Meeting Scheduled), sin DQL · MQL Source Inbound o Event, sin Vintti AI. Igual que el gráfico «Date of Meeting Scheduled (MQLs)».</p>
             <button type="button" class="kpi-drawer__close" data-kpi-drawer-close aria-label="Cerrar">×</button>
           </header>
           <div class="kpi-drawer__body">
@@ -9276,7 +9276,7 @@
           <header class="kpi-drawer__head">
             <span class="kpi-drawer__eyebrow">Marketing · embudo</span>
             <h3 class="kpi-drawer__title">MQL (AE) · detalle</h3>
-            <p class="kpi-drawer__sub">Contactos (marketing, creados en el período) que llegaron a MQL (AE) o más · etapa actual = lead_life.</p>
+            <p class="kpi-drawer__sub">Contactos de marketing que agendaron reunión en el período, sin DQL · etapa actual = lead_life.</p>
             <button type="button" class="kpi-drawer__close" data-kpi-drawer-close aria-label="Cerrar">×</button>
           </header>
           <div class="kpi-drawer__body">
@@ -9291,7 +9291,7 @@
           <header class="kpi-drawer__head">
             <span class="kpi-drawer__eyebrow">Marketing · embudo</span>
             <h3 class="kpi-drawer__title">SQL (AE) · detalle</h3>
-            <p class="kpi-drawer__sub">Contactos (marketing, creados en el período) que llegaron a SQL (AE) o más · etapa actual = lead_life.</p>
+            <p class="kpi-drawer__sub">Contactos de marketing con SQL Date en el período, también los que después se perdieron · etapa actual = lead_life.</p>
             <button type="button" class="kpi-drawer__close" data-kpi-drawer-close aria-label="Cerrar">×</button>
           </header>
           <div class="kpi-drawer__body">
@@ -9306,7 +9306,7 @@
           <header class="kpi-drawer__head">
             <span class="kpi-drawer__eyebrow">Marketing · embudo</span>
             <h3 class="kpi-drawer__title">Close Win · detalle</h3>
-            <p class="kpi-drawer__sub">Contactos (marketing, creados en el período) que se volvieron cliente (Active / Inactive Client).</p>
+            <p class="kpi-drawer__sub">Contactos de marketing con SQL Date en el período que se volvieron cliente: su cuenta tiene una oportunidad en Close Win en el Hub. La fecha es la de SQL, no la de cierre · etapa actual = lead_life.</p>
             <button type="button" class="kpi-drawer__close" data-kpi-drawer-close aria-label="Cerrar">×</button>
           </header>
           <div class="kpi-drawer__body">

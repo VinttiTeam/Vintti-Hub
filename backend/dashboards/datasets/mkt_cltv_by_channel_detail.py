@@ -5,6 +5,8 @@ Recruiting → CLTV = Σ fee de placement (one-time); muestra # placements y fee
 """
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 
 def _model(filters: dict) -> str:
     m = str(filters.get("model") or "").strip().lower()
@@ -23,7 +25,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
               SELECT a.account_id, a.client_name,
                      CASE WHEN NULLIF(TRIM(a.where_come_from), '') IS NULL OR UPPER(TRIM(a.where_come_from)) IN ('NA', 'N/A') THEN '(Sin origen)' ELSE TRIM(a.where_come_from) END AS origin
               FROM account a
-              WHERE LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+              WHERE {MKT_ACCOUNT_SQL}
                 AND COALESCE(a.vintti_internal, FALSE) = FALSE
                 {ch_clause}
             ),
@@ -53,7 +55,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           SELECT a.account_id, a.client_name,
                  CASE WHEN NULLIF(TRIM(a.where_come_from), '') IS NULL OR UPPER(TRIM(a.where_come_from)) IN ('NA', 'N/A') THEN '(Sin origen)' ELSE TRIM(a.where_come_from) END AS origin
           FROM account a
-          WHERE LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+          WHERE {MKT_ACCOUNT_SQL}
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
             {ch_clause}
         ),

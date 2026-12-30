@@ -15,6 +15,8 @@ seleccionable: semana / mes / q / año (default 'mes').
 """
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from datetime import date, datetime, timedelta
 from ._now import today_ar
 from ._mkt_range import range_bounds
@@ -58,7 +60,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           SELECT a.account_id,
                  COALESCE(NULLIF(TRIM(a.where_come_from), ''), '(Sin origen)') AS origin
           FROM account a
-          WHERE LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+          WHERE """ + MKT_ACCOUNT_SQL + """
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
         ),
         acct_decided AS (

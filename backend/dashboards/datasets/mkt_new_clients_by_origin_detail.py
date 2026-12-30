@@ -1,6 +1,8 @@
 """Marketing · detalle New active clients (cuentas cuyo 1er Close Win cae en el período)."""
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from .mkt_new_clients_by_origin import period_bounds
 
 
@@ -22,7 +24,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
         JOIN account a ON a.account_id = fc.account_id
         WHERE fc.first_d BETWEEN %(ini)s::date AND %(fin)s::date
           AND COALESCE(a.vintti_internal, FALSE) = FALSE
-          AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+          AND """ + MKT_ACCOUNT_SQL + """
         ORDER BY fc.first_d DESC, a.client_name;
     """
     return sql, {"ini": ini, "fin": fin}

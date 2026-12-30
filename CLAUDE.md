@@ -89,7 +89,7 @@ antes de tocar un módulo, leé su doc. Si cambiás una regla, actualizá el doc
 - El sync no retrocede stages (`decide_stage_transition()`, `decide_push_stage()`) ni reabre Closed Lost/Stop. No hardcodea stage ids.
 - Columna nueva para el sync → un `_ensure_*` propio, nunca en `_ensure_hubspot_opportunity_columns()` (se cortocircuita en prod).
 - El sync no escribe `hire_opportunity` ni `salary_updates`. `utils/hubspot_push_values.py` replica la precedencia de `_mrr_staffing.py:79-95`: si se toca uno, se toca el otro.
-- El corte del SQL (2026-10-05) vive en `utils/hubspot_opportunities.py::SQL_DATE_CUTOVER` y `_sql_anchor.py::SQL_CUTOVER` (`_mkt_sql_anchor.py` importa este último).
+- El corte del SQL (2026-10-05) vive en `utils/hubspot_opportunities.py::SQL_DATE_CUTOVER` y `_sql_anchor.py::SQL_CUTOVER`. Marketing no lo usa: sus MQLs/SQLs salen de `_mkt_contacts.py`.
 - Push apagado por defecto (`HUBSPOT_PUSH_ENABLED`, con D). `ACCOUNT_EDITORS` está en `accounts_routes.py` y `account-details.js`.
 - Corte de HubSpot: cuando la owner diga «prendé el interruptor», seguir la checklist de `hubspot.md`.
 

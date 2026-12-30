@@ -8,6 +8,8 @@ fee de un mes).
 """
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from .mkt_sqls_by_origin import period_bounds
 
 
@@ -25,7 +27,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
             AND o.opp_model IN ('Staffing', 'Recruiting')
             AND NULLIF(o.opp_close_date::text, '') IS NOT NULL
-            AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+            AND """ + MKT_ACCOUNT_SQL + """
         ),
         -- LTV (avg meses activos por cliente de Staffing) — mismo bloque canonico
         -- que mkt_revenue_mix.py; multiplica el fee de Staffing por la vida promedio.

@@ -1,6 +1,8 @@
 """Marketing · detalle Net revenue de UN bucket (semana/mes/Q/año clickeado)."""
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from ._now import today_ar
@@ -70,7 +72,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
             AND o.opp_model IN ('Staffing', 'Recruiting')
             AND NULLIF(o.opp_close_date::text, '') IS NOT NULL
-            AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+            AND """ + MKT_ACCOUNT_SQL + """
         )
         SELECT
           w.client_name, w.origin, w.model, w.opp_position_name,

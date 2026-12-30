@@ -8,6 +8,8 @@ Devuelve count + expected_revenue por industria, con totales (constantes).
 """
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from datetime import date, datetime, timedelta
 from ._now import today_ar
 from ._mkt_range import range_bounds
@@ -55,7 +57,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           WHERE a.creation_date IS NOT NULL
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
             AND a.creation_date::date BETWEEN %(ini)s::date AND %(fin)s::date
-            AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+            AND """ + MKT_ACCOUNT_SQL + """
         ),
         agg AS (
           SELECT industry, COUNT(*)::int AS c, COALESCE(SUM(rev), 0)::bigint AS rev

@@ -15,6 +15,8 @@ Siempre devuelve ambos modelos (0 si no hubo).
 """
 from __future__ import annotations
 
+from ._marketing_scope import MKT_ACCOUNT_SQL
+
 from .mkt_sqls_by_origin import period_bounds
 
 
@@ -31,7 +33,7 @@ def query(filters: dict, *_args, **_kwargs) -> tuple[str, dict]:
           LEFT JOIN hire_opportunity ho ON ho.opportunity_id = o.opportunity_id
           WHERE TRIM(o.opp_stage) = 'Close Win' AND o.opp_model IN ('Staffing', 'Recruiting')
             AND COALESCE(a.vintti_internal, FALSE) = FALSE
-            AND LOWER(TRIM(COALESCE(a.where_come_from, ''))) NOT IN ('outbound', 'connected inbox', 'referral', 'import')
+            AND """ + MKT_ACCOUNT_SQL + """
             AND NULLIF(o.opp_close_date::text, '') IS NOT NULL
           GROUP BY o.opportunity_id, o.opp_model, cdte
         ),
