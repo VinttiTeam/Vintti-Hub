@@ -8,7 +8,7 @@ nov-2026: 11 en el dashboard contra 13 en «SQLs by BDR»).
 `DEAL_ONLY_SQL`: una fila por negocio sin cuenta, con SQL Date desde el corte. Para no contar dos
 veces: una por contacto (si no hay, por empresa; si no, por negocio) con la SQL Date mínima, y nada
 que ya tenga cuenta con SQL con el mismo mail, o atada a otro negocio del mismo contacto o empresa
-(C5 Restaurants tiene negocios repetidos). Lo usa también `dashboards/sqls_by_area.py`.
+(C5 Restaurants tiene negocios repetidos).
 
 `SQL_ACCOUNTS`: reemplaza a `account` en `FROM {SQL_ACCOUNTS} a` y sirve con `SQL_ANCHOR`. Los
 negocios sin cuenta llevan `account_id` NEGATIVO (-id del negocio): cuentan como SQL y nunca

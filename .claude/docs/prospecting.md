@@ -131,6 +131,9 @@ Código en `backend/prospecting/` (`constants.py`, `store.py`, `workflows.py`) +
   `REQUIRED_ON_QUALIFIED` completos, `contact_incomplete = TRUE`. El PATCH responde
   `needs_contact` y la página abre «Completá el contacto». Se recalcula en cada cambio de
   contacto o de status (`recompute_contact_incomplete`).
+- **Un valor que ya no está en la lista no se borra (2026-12-30)**: `control()` de `prospecting-contacts.js` agrega
+  como opción el valor guardado (`choicesWith()`). Sin eso, un Scheduled By de alguien inactivo se veía «—» y al guardar
+  otro campo se vaciaba (y Paneles perdía el SQL). `list_users` sigue trayendo sólo activos. Lo usan contacto, negocio y empresa.
 - **Fusionar contactos (2026-11-27)**: botón «Fusionar» en el panel del contacto (mismo permiso que
   Eliminar, `can_delete`), nunca automático. `store.merge_candidates` (mismo nombre, primero misma
   empresa; o búsqueda), `merge_preview` (sugiere cuál queda: mail de dominio de empresa — no en

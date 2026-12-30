@@ -252,41 +252,26 @@ propia `GET /dashboards/sqls-by-area?from=&to=` (`dashboards_routes.py`, gate de
 es `docs/assets/js/dashboards/sqls-by-area.js` + `docs/assets/css/sqls-by-area.css`; el CSS también
 oculta en esa sub-pestaña todo lo demás del channel (pill Window, OKRs, secciones compartidas).
 
-- **Sales / MKT / Otros** = la fuente de la pestaña Sales: tabla `account`, una fila por cuenta,
-  fecha = `SQL_ANCHOR` (`_sql_anchor.py`, corte 2026-10-05), sin `vintti_internal`, pero de **todas**
-  las cuentas (sin Outbound ni Mariano/Bahía). Área por **Conversion Channel** de la cuenta (no
-  Origin): `Outbound…` = Sales; `MKT_CHANNELS` (Website Organic, Social Media, AI, Webinar, Paid
-  Media, Event, Email Marketing, Newsletter, Press Action) = MKT; el resto (Referral, Import, NA,
-  Other, vacío) = Otros (fila aparte). «Igual que SQLs by BDR» era **sólo el formato visual**: la
-  1ª versión leía Prospecting y no cuadraba (2026: 239 SQLs en Prospecting vs 217 en `account`;
-  ~20 SQLs de Prospecting no tienen cuenta en el Hub).
-- **Cuenta con negocio en Prospecting**: canal y SQL Date salen del negocio. La cuenta guarda los
-  del día en que se creó (`deal_to_hub.py::account_payload`; la SQL Date sólo se escribe si estaba
-  vacía), así que queda vieja si después corrigen el canal o mueven la reunión. Canal = contacto
-  del negocio › negocio › cuenta; fecha = si el ancla de la cuenta es desde el corte, la mínima
-  SQL Date (desde el corte) de sus negocios. Caso que lo destapó (2026-12-15): The Type Founders,
-  cuenta Website Organic / 3-dic vs negocio Outbound / 9-dic. 7 cuentas de 2026 difieren; la tabla
-  `account` sigue con el dato viejo para el resto de las cards (arreglo de raíz pendiente).
-- **Negocio con SQL Date y sin cuenta (2026-12-29)**: también cuenta (`_deal_only_rows`), desde el
-  corte y sin importar la etapa (decisión de la owner: manda la SQL Date). La cuenta se crea recién
-  en la etapa SQL, así que una SQL Date cargada a mano en Intro Call no la tiene: Commited Staff y
-  LeadIQ, nov-2026, 11 acá vs 13 en «SQLs by BDR». Una fila por contacto, y se descarta si ya hay
-  cuenta con SQL con el mismo mail, contacto o empresa (C5 Restaurants tiene negocios repetidos). La
-  regla vive una sola vez en `datasets/_sql_accounts.py`: las cards de SQL de Sales que anclan en la
-  cuenta (SQL Sales, SQLs por BDRs, SQL → NDA, SQL → Close Win por cohorte y sus detalles) usan
-  `FROM {SQL_ACCOUNTS} a` en vez de `account`; esas filas llevan `account_id` negativo y en las tasas
-  suman sólo al denominador. `sql_to_clientwin_30d` no: ancla en opps cerradas, y sin cuenta no hay opp.
+- **Sales / MKT / Otros (desde 2026-12-30, pedido de la owner: contar igual que Marketing)**: una fila
+  por **contacto** con SQL Date en algún negocio de Prospecting (la mínima), sin mirar etapa ni si tiene
+  cuenta (`_deal_rows`). Es la regla de la pestaña Marketing y del gráfico «Total SQLs by MQL Source».
+  Antes de 2026 los negocios no tienen SQL Date: sale de la cuenta (`_old_account_rows`). Área por
+  Conversion Channel (contacto › negocio › cuenta): `Outbound…` = Sales; `MKT_CHANNELS` = MKT; el
+  resto = Otros. Un contacto Vintti AI no suma en MKT (va a Otros).
+  **Sales = el panel «SQLs by BDR»** (`panels.sqls_by_bdr`: Scheduled By de un BDR + reunión conocida; si cambia un
+  filtro allá, cambiarlo en `in_panel`); el Outbound que no cumple va a Otros. Para comparar: Conversion Channel ↔
+  Paneles, Origin ↔ pestaña Marketing. Una cuenta con fecha de reunión pero
+  sin SQL Date en su negocio ya no cuenta. Las cards de Sales siguen con `_sql_anchor.py` / `_sql_accounts.py`.
 - **Selector «Conversion Channel | Origin»** (2026-12-23): cambia con qué campo se reparten Sales /
   MKT / Otros; el total no cambia y AM queda igual. El backend manda `area` (canal) y `area_origin`
   (misma `area_of()` sobre el Origin: contacto del negocio › negocio › `account.where_come_from`) y el
   front elige con `areaOf(r)`. Arranca siempre en Conversion Channel (no se guarda).
-  **Sólo esas dos opciones** (la owner, 2026-12-30: así se lo pidieron). Por eso MKT acá puede no
-  coincidir con la pestaña Marketing, que usa MQL Source.
+  **Sólo esas dos opciones** (la owner, 2026-12-30: así se lo pidieron). MKT por Origin queda casi igual a la
+  pestaña Marketing (MQL Source); por Conversion Channel no, porque mide por dónde agendó.
 - **AM** = regla de `new_opps_am_detail.py` (opps New de `am_history()`, sin internal ni Closed
   Lost, fecha `COALESCE(nda, close)`). Si cambia esa card o `_sql_anchor.py`, revisar ésta.
 - Frecuencias: Mensual / Semanal / Últimos 30 días (fija Desde = hoy−29 y barras por día; al
   volver recupera el rango anterior). Chips por área.
-- Al 2026-12-14, 2026 por mes (AM/Sales/MKT/Otros): nov = 8/11/5/0. Cuenta de prueba «company testttttttt» (oct, sin canal) suma en Otros.
 
 ## Botones «Actualizar Sheet» (dashboard → Google Sheets)
 

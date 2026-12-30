@@ -5,18 +5,16 @@ registro (como los Paneles de Prospecting): el front agrupa por período y por �
 barra, la celda y el detalle salen de las mismas filas.
 
 Áreas (decisión de la owner, 2026-12-14):
-  - Sales / MKT / Otros: la fuente de la pestaña Sales del dashboard, la tabla `account`
-    (una fila por cuenta, fecha = `SQL_ANCHOR` de `_sql_anchor.py`, sin cuentas internas) pero de
-    TODAS las cuentas, sin el filtro Outbound + Mariano/Bahía. El área sale del **Conversion
-    Channel** de la cuenta (no del Origin): «Outbound…» = Sales, canales de marketing = MKT, el
-    resto (Referral, Import, NA, Other, vacío) = Otros. (La 1ª versión leía Prospecting; la owner
-    pidió la fuente del dashboard: Prospecting daba 239 SQLs en 2026 contra 217 de `account`.)
-    Cada fila trae además `origin` y `area_origin` (misma `area_of()` aplicada al Origin): el
-    selector «Conversion Channel | Origin» del front elige cuál de las dos áreas usar.
-    Si la cuenta tiene negocio en Prospecting, el canal, el Origin y la SQL Date (desde el corte) salen del
-    negocio, porque la cuenta guarda los del día en que se creó (ver `_sql_rows`).
-    Desde 2026-12-29 suma también los negocios de Prospecting con SQL Date (desde el corte) que no
-    tienen cuenta: manda la SQL Date, no la etapa (ver `_deal_only_rows`).
+  - Sales / MKT / Otros (desde 2026-12-30): una fila por CONTACTO con SQL Date en algún negocio
+    (la mínima), sin mirar etapa ni si tiene cuenta: la misma regla que la pestaña Marketing
+    (`datasets/_mkt_contacts.py`) y que el gráfico «Total SQLs by MQL Source» de HubSpot. Ver
+    `_deal_rows`. La SQL Date está cargada desde 2026; antes sale de la cuenta (`_old_account_rows`).
+    El área sale del **Conversion Channel**: «Outbound…» = Sales, canales de marketing = MKT, el
+    resto (Referral, Import, NA, Other, vacío) = Otros. Cada fila trae además `origin` y
+    `area_origin` (misma regla sobre el Origin): el selector del front elige cuál usar. Sólo esas
+    dos opciones (la owner). Sales aplica además los filtros del panel «SQLs by BDR»
+    (`prospecting/panels.py::sqls_by_bdr`: Scheduled By de un BDR y reunión conocida); el Outbound
+    que no los cumple va a Otros. Por canal, Sales = el panel; por Origin, MKT = Marketing. Un contacto Vintti AI no suma en MKT (va a Otros), como en Marketing.
   - AM: la regla de la card «New opportunities by AM» (`datasets/new_opps_am_detail.py`).
     Si cambia una de las dos reglas de origen, revisar ésta.
 """
@@ -25,9 +23,12 @@ from __future__ import annotations
 from datetime import date
 
 from dashboards.datasets._am_scope import am_history
-from dashboards.datasets._sql_accounts import DEAL_ONLY_SQL
-from dashboards.datasets._sql_anchor import SQL_ANCHOR, SQL_CUTOVER
-from prospecting.panels import _person_name_sql
+from dashboards.datasets._sql_accounts import _SELLER
+from dashboards.datasets._sql_anchor import SQL_ANCHOR
+from prospecting.panels import EXCLUDED_SCHEDULERS, INTERNAL_DOMAINS, _person_name_sql
+
+# Desde cuándo los negocios tienen SQL Date.
+SQL_DATE_SINCE = date(2026, 1, 1)
 
 AREAS = ("AM", "Sales", "MKT", "Otros")
 
@@ -104,131 +105,109 @@ def _am_rows(cur, date_from: date, date_to: date) -> list:
     return out
 
 
-def _sql_rows(cur, date_from: date, date_to: date) -> list:
-    """Cuentas del CRM con SQL en el rango: la fuente de la pestaña Sales del dashboard.
-
-    La cuenta guarda el canal y la SQL Date del momento en que se creó (y la SQL Date sólo se
-    escribe si estaba vacía), así que si después corrigen el canal o mueven la reunión en el
-    negocio de Prospecting, la cuenta queda vieja (caso The Type Founders, 2026-12-15: cuenta
-    Website Organic / 3-dic, negocio Outbound / 9-dic). Por eso, si la cuenta tiene negocio:
-      - canal = Conversion Channel del contacto del negocio, si no el del negocio, si no el de la cuenta;
-      - Origin = misma precedencia (contacto del negocio, negocio, `account.where_come_from`);
-      - fecha = si el ancla de la cuenta es desde el corte, la mínima SQL Date (desde el corte) de
-        sus negocios. Antes del corte no cambia nada.
-    """
-    cur.execute(
-        f"""
-        WITH acc AS (
-            SELECT a.*, {SQL_ANCHOR} AS anchor
-              FROM account a
-             WHERE {SQL_ANCHOR} IS NOT NULL
-               AND COALESCE(a.vintti_internal, FALSE) = FALSE
-        ),
-        deal_sql AS (
-            SELECT d.account_id, MIN(NULLIF(d.props->>'sql_date', '')::date) AS sql_d
-              FROM prospect_deals d
-             WHERE d.account_id IS NOT NULL AND NOT d.is_dummy
-               AND NULLIF(d.props->>'sql_date', '')::date >= DATE '{SQL_CUTOVER}'
-             GROUP BY d.account_id
-        ),
-        fixed AS (
-            SELECT acc.*,
-                   CASE WHEN acc.anchor >= DATE '{SQL_CUTOVER}' AND ds.sql_d IS NOT NULL
-                        THEN ds.sql_d ELSE acc.anchor END AS sql_d
-              FROM acc
-              LEFT JOIN deal_sql ds ON ds.account_id = acc.account_id
-        )
-        SELECT f.account_id,
-               COALESCE(f.client_name, '')                                      AS client_name,
-               TRIM(CONCAT_WS(' ', NULLIF(f.name, ''), NULLIF(f.surname, '')))  AS contact,
-               COALESCE(NULLIF(TRIM(f.mail), ''), '')                           AS email,
-               COALESCE(pd.channel, NULLIF(TRIM(f.conversion_channel), ''))     AS channel,
-               COALESCE(pd.origin, NULLIF(TRIM(f.where_come_from), ''))        AS origin,
-               COALESCE(NULLIF(TRIM(f.account_status), ''), '')                 AS stage,
-               LOWER(NULLIF(TRIM(f.account_manager), ''))                       AS seller,
-               f.sql_d
-          FROM fixed f
-          LEFT JOIN LATERAL (
-              SELECT COALESCE(NULLIF(TRIM(ct.props->>'conversion_channel'), ''),
-                              NULLIF(TRIM(d.props->>'conversion_channel'), '')) AS channel,
-                     COALESCE(NULLIF(TRIM(ct.props->>'origin'), ''),
-                              NULLIF(TRIM(d.props->>'origin'), '')) AS origin
-                FROM prospect_deals d
-                LEFT JOIN LATERAL (
-                    SELECT c.props FROM prospect_deal_contacts dc
-                      JOIN prospect_contacts c ON c.id = dc.contact_id AND NOT c.is_dummy
-                     WHERE dc.deal_id = d.id
-                     ORDER BY c.id LIMIT 1
-                ) ct ON TRUE
-               WHERE d.account_id = f.account_id AND NOT d.is_dummy
-               ORDER BY NULLIF(d.props->>'sql_date', '')::date NULLS LAST, d.id DESC
-               LIMIT 1
-          ) pd ON TRUE
-         WHERE f.sql_d BETWEEN %s AND %s
-         ORDER BY f.sql_d, f.client_name
-        """,
-        (date_from, date_to),
-    )
-    rows = [dict(r) for r in cur.fetchall()]
-    names = _names(cur, {r["seller"] for r in rows if r["seller"]})
-    out = []
-    for r in rows:
-        out.append({
-            "area": area_of(r["channel"]),
-            "date": r["sql_d"].isoformat() if r["sql_d"] else None,
-            "who": r["client_name"],
-            "what": r["contact"] or r["email"] or "",
-            "model": "",
-            "stage": r["stage"],
-            "channel": r["channel"] or "",
-            "origin": r["origin"] or "",
-            "area_origin": area_of(r["origin"]),
-            "owner": names.get(r["seller"], r["seller"] or ""),
-            "account_id": r["account_id"],
-        })
-    return out
-
-
-def _deal_only_rows(cur, date_from: date, date_to: date) -> list:
-    """SQLs de Prospecting sin cuenta en el CRM. La regla (y por qué) está en
-    `datasets/_sql_accounts.py`, compartida con las cards de SQL de la pestaña Sales."""
-    cur.execute(
-        f"""
-        SELECT u.*, COALESCE(st.label, u.stage_key, '') AS stage,
-               TRIM(CONCAT_WS(' ', u.first_name, u.last_name)) AS contact
-          FROM {DEAL_ONLY_SQL} u
-          LEFT JOIN prospect_deal_stages st
-            ON st.pipeline_key = u.pipeline_key AND st.stage_key = u.stage_key
-         WHERE u.sql_d BETWEEN %s AND %s
-         ORDER BY u.sql_d, u.client_name
-        """,
-        (date_from, date_to),
-    )
-    rows = [dict(r) for r in cur.fetchall()]
-    names = _names(cur, {r["seller"] for r in rows if r["seller"]})
-    return [{
-        "area": area_of(r["channel"]),
+def _sql_row(r: dict, names: dict) -> dict:
+    areas = [area_of(r["channel"]), area_of(r["origin"])]
+    if r.get("vintti_ai"):
+        areas = ["Otros" if a == "MKT" else a for a in areas]
+    # Sales = el panel «SQLs by BDR». Por canal, exactamente sus contactos; por Origin, los de
+    # Origin Outbound que el panel cuenta. Las filas viejas (sin negocio) no traen `in_panel`.
+    if "in_panel" in r:
+        if r["in_panel"]:
+            areas[0] = "Sales"
+        areas = ["Otros" if a == "Sales" and not r["in_panel"] else a for a in areas]
+    return {
+        "area": areas[0],
         "date": r["sql_d"].isoformat(),
         "who": r["client_name"] or "",
         "what": r["contact"] or r["email"] or "",
         "model": "",
-        "stage": r["stage"],
+        "stage": r["stage"] or "",
         "channel": r["channel"] or "",
         "origin": r["origin"] or "",
-        "area_origin": area_of(r["origin"]),
+        "area_origin": areas[1],
         "owner": names.get(r["seller"], r["seller"] or ""),
-        "account_id": None,
-    } for r in rows]
+        "account_id": r["account_id"],
+    }
+
+
+def _deal_rows(cur, date_from: date, date_to: date) -> list:
+    """Un SQL por contacto: la SQL Date mínima de sus negocios, desde SQL_DATE_SINCE."""
+    cur.execute(
+        f"""
+        WITH first_deal AS (
+            SELECT DISTINCT ON (dc.contact_id) dc.contact_id, d.*,
+                   NULLIF(d.props->>'sql_date', '')::date AS sql_d
+              FROM prospect_deals d
+              JOIN prospect_deal_contacts dc ON dc.deal_id = d.id
+             WHERE NOT d.is_dummy AND NULLIF(d.props->>'sql_date', '') IS NOT NULL
+             ORDER BY dc.contact_id, NULLIF(d.props->>'sql_date', '')::date,
+                      (d.account_id IS NULL), d.id
+        )
+        SELECT f.sql_d, a.account_id,
+               COALESCE(NULLIF(TRIM(a.client_name), ''), NULLIF(TRIM(co.name), ''), f.name) AS client_name,
+               TRIM(CONCAT_WS(' ', ct.first_name, ct.last_name)) AS contact,
+               ct.email,
+               COALESCE(NULLIF(TRIM(ct.props->>'conversion_channel'), ''),
+                        NULLIF(TRIM(f.props->>'conversion_channel'), ''),
+                        NULLIF(TRIM(a.conversion_channel), '')) AS channel,
+               COALESCE(NULLIF(TRIM(ct.props->>'origin'), ''),
+                        NULLIF(TRIM(f.props->>'origin'), ''),
+                        NULLIF(TRIM(a.where_come_from), '')) AS origin,
+               LOWER(TRIM(COALESCE(ct.props->>'vintti_ai', ''))) = 'true' AS vintti_ai,
+               (NULLIF(ct.props->>'scheduled_by', '') IS NOT NULL
+                AND LOWER(ct.props->>'scheduled_by') <> ALL(%s)
+                AND NULLIF(ct.props->>'meeting_datetime', '') IS NOT NULL) AS in_panel,
+               COALESCE(NULLIF(TRIM(a.account_status), ''), st.label, f.stage_key) AS stage,
+               COALESCE(LOWER(NULLIF(TRIM(a.account_manager), '')), {_SELLER.replace("d.", "f.")}) AS seller
+          FROM first_deal f
+          JOIN prospect_contacts ct ON ct.id = f.contact_id AND NOT ct.is_dummy
+          LEFT JOIN prospect_companies co ON co.id = ct.company_id
+          LEFT JOIN account a ON a.account_id = f.account_id
+          LEFT JOIN prospect_deal_stages st
+            ON st.pipeline_key = f.pipeline_key AND st.stage_key = f.stage_key
+         WHERE f.sql_d BETWEEN %s AND %s
+           AND COALESCE(a.vintti_internal, FALSE) = FALSE
+           AND COALESCE(SPLIT_PART(LOWER(TRIM(ct.email)), '@', 2), '') <> ALL(%s)
+         ORDER BY f.sql_d, client_name
+        """,
+        (list(EXCLUDED_SCHEDULERS), max(date_from, SQL_DATE_SINCE), date_to, list(INTERNAL_DOMAINS)),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    names = _names(cur, {r["seller"] for r in rows if r["seller"]})
+    return [_sql_row(r, names) for r in rows]
+
+
+def _old_account_rows(cur, date_from: date, date_to: date) -> list:
+    """Antes de SQL_DATE_SINCE los negocios no tienen SQL Date: la fecha y el canal de la cuenta."""
+    cur.execute(
+        f"""
+        SELECT a.account_id, a.client_name, a.mail AS email,
+               TRIM(CONCAT_WS(' ', NULLIF(a.name, ''), NULLIF(a.surname, ''))) AS contact,
+               NULLIF(TRIM(a.conversion_channel), '') AS channel,
+               NULLIF(TRIM(a.where_come_from), '') AS origin,
+               NULLIF(TRIM(a.account_status), '') AS stage,
+               LOWER(NULLIF(TRIM(a.account_manager), '')) AS seller,
+               {SQL_ANCHOR} AS sql_d
+          FROM account a
+         WHERE COALESCE(a.vintti_internal, FALSE) = FALSE
+           AND {SQL_ANCHOR} BETWEEN %s AND %s AND {SQL_ANCHOR} < %s
+         ORDER BY sql_d, a.client_name
+        """,
+        (date_from, date_to, SQL_DATE_SINCE),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    names = _names(cur, {r["seller"] for r in rows if r["seller"]})
+    return [_sql_row(r, names) for r in rows]
 
 
 def rows(cur, date_from: date, date_to: date) -> dict:
     am = _am_rows(cur, date_from, date_to)
-    sqls = _sql_rows(cur, date_from, date_to) + _deal_only_rows(cur, date_from, date_to)
+    sqls = _old_account_rows(cur, date_from, date_to) + _deal_rows(cur, date_from, date_to)
     return {
         "rows": sorted(am + sqls, key=lambda r: (r["date"] or "", r["area"])),
         "areas": list(AREAS),
         "definition": {
             "mkt_channels": list(MKT_CHANNELS),
-            "sql_cutover": SQL_CUTOVER,
+            "sql_date_since": SQL_DATE_SINCE.isoformat(),
         },
     }

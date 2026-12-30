@@ -56,6 +56,14 @@
     if (f.type === "user") return (P().options().users || []).map(function (u) { return { value: u.email, label: u.name || u.email }; });
     return (f.options || []).map(function (o) { return { value: o, label: o }; });
   }
+  /* Un valor guardado que ya no está en la lista (p. ej. alguien inactivo en Scheduled By) va igual
+     como opción: si no, el select quedaba en «—» y al guardar otro campo se borraba el dato. */
+  function choicesWith(f, v) {
+    var list = choices(f);
+    if (isEmpty(v) || list.some(function (o) { return String(o.value) === String(v); })) return list;
+    var person = f.type === "owner" || f.type === "user";
+    return list.concat([{ value: v, label: person ? (P().ownerName(v) || v) : v }]);
+  }
   function optionTags(items, selected) {
     return items.map(function (o) {
       return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(selected == null ? "" : selected) ? " selected" : "") + ">" + esc(o.label) + "</option>";
@@ -76,7 +84,7 @@
       case "datetime":
         return '<input type="datetime-local" class="pr-filter__input"' + attr + ' value="' + esc(toLocalInput(v)) + '">';
       case "enum": case "owner": case "user":
-        return '<select class="pr-filter__input"' + attr + '><option value="">—</option>' + optionTags(choices(f), v) + "</select>";
+        return '<select class="pr-filter__input"' + attr + '><option value="">—</option>' + optionTags(choicesWith(f, v), v) + "</select>";
       case "bool":
         return '<select class="pr-filter__input"' + attr + ">" +
           optionTags([{ value: "", label: "—" }, { value: "true", label: "Sí" }, { value: "false", label: "No" }],

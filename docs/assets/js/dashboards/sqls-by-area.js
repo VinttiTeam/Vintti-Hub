@@ -21,9 +21,9 @@
   var DIM_NAME = { channel: 'Conversion Channel', origin: 'Origin' };
   function areaHint(a, dim) {
     if (a === 'AM') return 'New opportunities by AM (misma regla que la card de Management)';
-    if (a === 'Sales') return DIM_NAME[dim] + ' «Outbound…»';
-    if (a === 'MKT') return DIM_NAME[dim] + ' de marketing (Website Organic, Social Media, AI, Webinar, Paid Media, Event, Email Marketing, Newsletter, Press Action)';
-    return 'Referral, Connected Inbox, Import, NA, Other o sin ' + DIM_NAME[dim];
+    if (a === 'Sales') return DIM_NAME[dim] + ' «Outbound…», agendado por un BDR (igual que Paneles)';
+    if (a === 'MKT') return DIM_NAME[dim] + ' de marketing (Website Organic, Social Media, AI, Webinar, Paid Media, Event, Email Marketing, Newsletter, Press Action), sin Vintti AI';
+    return 'Referral, Connected Inbox, Import, NA, Other o sin ' + DIM_NAME[dim] + '; también Vintti AI de canales de marketing y Outbound no agendado por un BDR';
   }
   var MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var FREQS = [['month', 'Mensual'], ['week', 'Semanal'], ['day', 'Últimos 30 días']];
