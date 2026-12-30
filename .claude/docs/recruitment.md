@@ -327,6 +327,14 @@ El valor tipeado no se guardaba en ningún lado: se usó el día (hora ARG) del 
 `saveSourcingDate` en `tracks`, que puede diferir unos días del real. `tracks` arranca en
 feb-2026, así que si aparece una opp más vieja sin fecha no hay de dónde sacarla.
 
+## Days Since Sourcing: la última ronda cargada (2026-12-30)
+
+El contador de Opportunities y los to-dos de día 3 / día 15 usan la **última fila cargada** en
+`sourcing` (`ORDER BY sourcing_id DESC`), no `MAX(since_sourcing)`: con MAX, una fecha mal puesta le
+ganaba siempre a su corrección. Una ronda nueva no acepta fecha futura (popup y `POST /sourcing`).
+«Batch delivery» sigue usando la ronda más reciente anterior al batch, así que una fecha equivocada
+hay que borrarla de la tabla además de cargar la correcta (caso 883 y 891).
+
 ## Hiring Location (2026-12-29)
 
 Dropdown en Overview → Details de `docs/opportunity-detail.html`: `USA Remote`, `USA Onsite`,

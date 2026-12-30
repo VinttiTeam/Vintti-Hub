@@ -50,7 +50,9 @@ def _fetch_opportunity_context(cur: RealDictCursor, opportunity_id: int) -> Opti
           o.replacement_of,
           COALESCE(
             o.since_sourcing,
-            (SELECT MAX(s.since_sourcing) FROM sourcing s WHERE s.opportunity_id = o.opportunity_id)
+            (SELECT s.since_sourcing FROM sourcing s
+              WHERE s.opportunity_id = o.opportunity_id AND s.since_sourcing IS NOT NULL
+              ORDER BY s.sourcing_id DESC, s.since_sourcing DESC LIMIT 1)
           ) AS since_sourcing,
           a.client_name
         FROM opportunity o
@@ -237,7 +239,9 @@ def run_scheduled_todos(cur: RealDictCursor, today: Optional[date] = None) -> Di
           o.opp_hr_lead,
           COALESCE(
             o.since_sourcing,
-            (SELECT MAX(s.since_sourcing) FROM sourcing s WHERE s.opportunity_id = o.opportunity_id)
+            (SELECT s.since_sourcing FROM sourcing s
+              WHERE s.opportunity_id = o.opportunity_id AND s.since_sourcing IS NOT NULL
+              ORDER BY s.sourcing_id DESC, s.since_sourcing DESC LIMIT 1)
           ) AS since_sourcing,
           a.client_name,
           u.user_id

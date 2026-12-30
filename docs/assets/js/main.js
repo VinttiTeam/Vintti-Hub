@@ -4291,11 +4291,14 @@ function openSourcingPopup(opportunityId, dropdownElement) {
         // 🔁 Ya tiene start_date: abrir nueva popup
         const popup = document.getElementById('newSourcingPopup');
         popup.style.display = 'flex';
+        const newDateInput = document.getElementById('newSourcingDate');
+        newDateInput.max = toIsoDate(new Date());
 
         const saveNewBtn = document.getElementById('saveNewSourcing');
         saveNewBtn.onclick = async () => {
-          const date = document.getElementById('newSourcingDate').value;
+          const date = newDateInput.value;
           if (!date) return alert('Please select a date.');
+          if (date > toIsoDate(new Date())) return alert('The sourcing date cannot be in the future.');
 
           const hr_lead = opportunity.opp_hr_lead;
           if (!hr_lead) return alert('HR Lead is missing.');

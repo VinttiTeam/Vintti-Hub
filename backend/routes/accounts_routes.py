@@ -2783,6 +2783,15 @@ def create_sourcing_entry():
         if not all([opportunity_id, user_id, since_sourcing]):
             return jsonify({'error': 'Missing required fields'}), 400
 
+        # Una ronda futura deja el contador en 0 y corre el «Batch delivery».
+        from dashboards.datasets._now import today_ar
+        try:
+            since_date = datetime.strptime(str(since_sourcing)[:10], '%Y-%m-%d').date()
+        except ValueError:
+            return jsonify({'error': 'Invalid sourcing date'}), 400
+        if since_date > today_ar():
+            return jsonify({'error': 'The sourcing date cannot be in the future'}), 400
+
         conn = get_connection()
         cursor = conn.cursor()
 
@@ -2811,12 +2820,17 @@ def get_latest_sourcing_date(opportunity_id):
         conn = get_connection()
         cursor = conn.cursor()
 
+        # La última ronda CARGADA, no la fecha más alta: con MAX, una fecha mal
+        # puesta le ganaba para siempre a su corrección (opp 883, 2026-12-30).
         cursor.execute("""
-            SELECT MAX(since_sourcing)
+            SELECT since_sourcing
             FROM sourcing
-            WHERE opportunity_id = %s
+            WHERE opportunity_id = %s AND since_sourcing IS NOT NULL
+            ORDER BY sourcing_id DESC, since_sourcing DESC
+            LIMIT 1
         """, (opportunity_id,))
-        result = cursor.fetchone()[0]
+        row = cursor.fetchone()
+        result = row[0] if row else None
 
         cursor.close()
         conn.close()
